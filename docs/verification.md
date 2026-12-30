@@ -137,7 +137,52 @@ docker compose exec worker ls -la /app/reports
 
 **Qué mirar**: `XLEN` crece con cada operación de tareas (crear, cambiar estado,
 eliminar); `HLEN` refleja las tareas proyectadas; aparece una línea
-`task completed notification` con `task_id`.
+`task completed notification: task_id=<uuid> user_id=<uuid>`.
+
+### 3.1 Cómo funcionan las notificaciones
+
+La notificación se dispara únicamente cuando una tarea **pasa a `completed`**
+(`task.completed`): la API lo publica en Redis Streams, el worker lo consume, hace
+upsert en la proyección y llama al canal configurado por `NOTIFY_CHANNEL`:
+
+| Canal | Configuración | Qué hace |
+| --- | --- | --- |
+| `log` (default) | `NOTIFY_CHANNEL=log` | Escribe una línea INFO en los logs del worker (`task completed notification: task_id=... user_id=...`). |
+| `webhook` | `NOTIFY_CHANNEL=webhook` + `NOTIFY_WEBHOOK_URL=http://...` | Hace `POST` JSON `{"type":"task.completed","task":{...}}` con timeout de 5 s. Si falla (red o HTTP no-2xx) lo loguea como error y **no** rompe el procesamiento del evento. |
+
+Otros cambios de estado (`pending → in_progress`, cancelar) **no** notifican; sí se ven
+en el panel visual **Actividad del worker** de la UI, que muestra todos los eventos.
+
+Probar el canal **`webhook`** con el receptor de demo incluido:
+
+```bash
+# 1) Arrancar el receptor de demo (perfil opcional "webhook", escucha en :5678)
+docker compose --profile webhook up -d webhook-sink
+
+# 2) Rearrancar el worker con el canal webhook apuntando al receptor
+NOTIFY_CHANNEL=webhook NOTIFY_WEBHOOK_URL=http://webhook-sink:5678/hook \
+  docker compose --profile webhook up -d worker
+
+# 3) Completar una tarea (por UI o curl) y ver el payload recibido
+docker compose --profile webhook logs -f webhook-sink
+```
+
+**Qué mirar**: en los logs de `webhook-sink` aparece algo como:
+```json
+{
+  "type": "task.completed",
+  "task": {
+    "id": "<uuid>",
+    "title": "Escribir el README",
+    "status": "completed",
+    "priority": "high",
+    "completedAt": "2026-12-30T16:51:07.000Z"
+  }
+}
+```
+y una línea `POST /hook` por cada tarea completada. Para volver al canal `log`, levantá
+el worker sin esas variables (`docker compose up -d worker`). Podés variar el puerto del
+receptor con `WEBHOOK_PORT` (por defecto 5678).
 
 Probar el seed automático de la proyección (worker vacío → pide snapshot a la API):
 
@@ -234,7 +279,7 @@ Abrí <http://localhost:8080> y recorré:
 # API: 67 unit tests (jest) + build TypeScript
 (cd services/api && npm ci && npm test && npm run build)
 
-# Worker: 44 tests (pytest, deterministas)
+# Worker: 45 tests (pytest, deterministas)
 (cd services/worker && uv venv --python 3.12 .venv \
   && uv pip install --python .venv/bin/python -r requirements-dev.txt \
   && .venv/bin/pytest -q)
