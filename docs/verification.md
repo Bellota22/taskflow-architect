@@ -180,7 +180,9 @@ docker compose --profile webhook logs -f webhook-sink
   }
 }
 ```
-y una línea `POST /hook` por cada tarea completada. Para volver al canal `log`, levanta
+y una línea `POST /hook` por cada tarea completada. El puerto del receptor se publica
+solo en localhost (`127.0.0.1:5678`), para pruebas desde tu equipo; el worker lo
+alcanza por la red interna de Compose (`http://webhook-sink:5678/hook`). Para volver al canal `log`, levanta
 el worker sin esas variables (`docker compose up -d worker`). Puedes variar el puerto del
 receptor con `WEBHOOK_PORT` (por defecto 5678).
 
