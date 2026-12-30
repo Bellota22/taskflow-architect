@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -20,6 +22,22 @@ from .notifications import (
 )
 from .projection import ProjectionStore, RedisProjectionStore
 from .reports import ReportBuilder
+
+
+def configure_logging() -> None:
+    """Make application INFO logs (notifications, consumer lifecycle) visible.
+
+    Uvicorn configures only its own loggers; without a root handler/level the
+    `app.*` loggers stay below the WARNING default and simulated notifications
+    never reach container logs.
+    """
+    level_name = os.environ.get("LOG_LEVEL", "INFO").upper()
+    level = getattr(logging, level_name, logging.INFO)
+    logging.basicConfig(
+        level=level,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    logging.getLogger("app").setLevel(level)
 
 
 class ReportRequest(BaseModel):
@@ -100,6 +118,7 @@ def create_app(
     return application
 
 
+configure_logging()
 app = create_app()
 
 
