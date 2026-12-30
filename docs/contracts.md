@@ -7,7 +7,7 @@ coordination drift.
 ## 1. Service topology
 
 ```
-Browser ──▶ web (Nginx :80, host :8080)
+Browser ──▶ web (Nginx :8080, host :8080)
               ├── /            → React SPA (static build)
               └── /api/*       → api (NestJS :3000)
 api (NestJS :3000) ──▶ PostgreSQL :5432 (tasks, users)
@@ -206,7 +206,9 @@ Report envelope:
   (`Generar reporte` JSON / CSV, shows metrics, downloads CSV).
 - Explicit loading, empty and error states; mutation errors shown inline.
 - Nginx (`services/web/nginx/default.conf`) serves the SPA with fallback to
-  `index.html` and proxies `/api/` to `http://api:3000` unchanged.
+  `index.html` and proxies `/api/` to `http://api:3000` unchanged. The image is
+  based on `nginxinc/nginx-unprivileged:1.27-alpine` (non-root, **container port
+  8080**); compose publishes `${WEB_PORT:-8080}:8080`.
 
 ## 8. Container topology (Docker Compose)
 
@@ -216,7 +218,7 @@ Report envelope:
 | `redis` | `redis:7-alpine` (AOF on) | internal 6379 | `redis-cli ping` | — |
 | `api` | build `services/api` | `${API_PORT:-3000}:3000` | HTTP `GET /api/v1/health` | db, redis healthy |
 | `worker` | build `services/worker` | internal 8000 | HTTP `GET /health` | redis, api healthy |
-| `web` | build `services/web` | `${WEB_PORT:-8080}:80` | HTTP `GET /` | api healthy |
+| `web` | build `services/web` | `${WEB_PORT:-8080}:8080` | HTTP `GET /` on 8080 | api healthy |
 
 Named volumes: `pg_data`, `redis_data`, `reports_data` (mounted at `/app/reports`
 on the worker). One dedicated bridge network `taskflow`. All service containers
