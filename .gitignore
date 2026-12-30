@@ -38,10 +38,12 @@ crash.log
 tfplan
 *.tfplan
 
-# Runtime data
-reports/
-logs/
+# Runtime data (anchored: never hide source directories named reports/ or logs/)
+/reports/
+/logs/
 *.log
+.uv-python/
+.uv-cache/
 
 # Editors / OS
 .idea/
