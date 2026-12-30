@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Pool } from 'pg';
 import { PG_POOL } from './database.constants';
 import { MigrationRunner } from './migration.runner';
+import { createDatabasePool } from './pg-pool.factory';
 
 @Global()
 @Module({
@@ -11,7 +12,7 @@ import { MigrationRunner } from './migration.runner';
       provide: PG_POOL,
       inject: [ConfigService],
       useFactory: (config: ConfigService) =>
-        new Pool({ connectionString: config.getOrThrow<string>('DATABASE_URL') }),
+        createDatabasePool(config.getOrThrow<string>('DATABASE_URL')),
     },
     MigrationRunner,
   ],
