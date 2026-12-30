@@ -25,7 +25,7 @@ export function formatActivityTime(iso: string): string {
   if (!iso) return '';
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString('es-AR', {
+  return date.toLocaleTimeString('es', {
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',

@@ -35,7 +35,7 @@ function MetricsTable({ report }: { report: ReportEnvelope }) {
   return (
     <div className="report-result">
       <p className="report-id">
-        Reporte <code>{report.reportId}</code> · {new Date(report.generatedAt).toLocaleString('es-AR')}
+        Reporte <code>{report.reportId}</code> · {new Date(report.generatedAt).toLocaleString('es')}
       </p>
       <div className="metrics-grid">
         {stats.map((stat) => (

@@ -27,15 +27,15 @@ export function AuthView() {
     const errors: FieldErrors = {};
 
     if (mode === 'register' && (!name.trim() || name.trim().length > 80)) {
-      errors.name = 'Ingresá un nombre de hasta 80 caracteres.';
+      errors.name = 'Ingresa un nombre de hasta 80 caracteres.';
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      errors.email = 'Ingresá un email válido.';
+      errors.email = 'Ingresa un email válido.';
     }
     if (mode === 'register' && password.length < 8) {
       errors.password = 'La contraseña debe tener al menos 8 caracteres.';
     } else if (mode === 'login' && !password) {
-      errors.password = 'Ingresá tu contraseña.';
+      errors.password = 'Ingresa tu contraseña.';
     }
 
     setFieldErrors(errors);
@@ -63,7 +63,7 @@ export function AuthView() {
           <span className="brand-mark" aria-hidden="true">TF</span>
           <h1 id="auth-title">TaskFlow</h1>
         </div>
-        <p className="auth-subtitle">Gestioná tus tareas y generá reportes de actividad.</p>
+        <p className="auth-subtitle">Gestiona tus tareas y genera reportes de actividad.</p>
 
         <div className="segmented" role="group" aria-label="Acceso a la cuenta">
           <button type="button" aria-pressed={mode === 'login'} onClick={() => changeMode('login')}>

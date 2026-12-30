@@ -292,7 +292,7 @@ export function TasksView() {
       <div className="section-heading">
         <div>
           <h2 id="tasks-title">Tareas</h2>
-          <p className="hint">Creá, filtrá y movete por los estados válidos de cada tarea.</p>
+          <p className="hint">Crea, filtra y avanza por los estados válidos de cada tarea.</p>
         </div>
         {tasks.isFetching && !tasks.isLoading && <span className="hint">Actualizando…</span>}
       </div>
@@ -330,7 +330,7 @@ export function TasksView() {
           <p>
             {status
               ? 'No hay tareas en este estado.'
-              : 'Todavía no hay tareas. Creá la primera desde el formulario de arriba.'}
+              : 'Todavía no hay tareas. Crea la primera desde el formulario de arriba.'}
           </p>
           {status && (
             <button type="button" className="ghost" onClick={clearFilter}>Ver todas</button>

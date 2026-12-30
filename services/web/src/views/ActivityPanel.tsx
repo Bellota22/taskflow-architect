@@ -20,7 +20,7 @@ export function ActivityPanel() {
       {isPending && !data && <p className="hint" role="status">Cargando actividad…</p>}
       {data && data.events.length === 0 && (
         <div className="empty">
-          <p>Todavía no hay eventos. Creá o cambiá una tarea para verlos aparecer aquí.</p>
+          <p>Todavía no hay eventos. Crea o cambia una tarea para verlos aparecer aquí.</p>
         </div>
       )}
       {data && data.events.length > 0 && (
