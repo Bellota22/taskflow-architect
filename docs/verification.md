@@ -270,6 +270,11 @@ Abre <http://localhost:8080> y recorre:
       los últimos eventos de Redis Streams (`Tarea creada`, `Estado cambiado`,
       `Tarea completada`, `Tarea eliminada`) con su hora y el contador
       `N en proyección`; se refresca solo cada 3 s al crear/cambiar tareas.
+- [ ] **Toast y sonido**: al completar una tarea aparece un toast “Tarea completada”
+      (se cierra solo a los 6 s o con la ×) y suena un chime corto si el botón
+      **Sonido** del panel está activado (`aria-pressed`). El botón recuerda la
+      preferencia en `localStorage` (`taskflow.sound`); al recargar la página no se
+      repiten toasts de eventos anteriores.
 - [ ] **401**: si el token expira o es inválido, la sesión se limpia y vuelve al
       login.
 - [ ] **Consola del navegador** sin errores (CSP y headers de seguridad activos:
@@ -286,7 +291,7 @@ Abre <http://localhost:8080> y recorre:
   && uv pip install --python .venv/bin/python -r requirements-dev.txt \
   && .venv/bin/pytest -q)
 
-# Web: 19 tests (vitest) + typecheck + build de producción
+# Web: 22 tests (vitest) + typecheck + build de producción
 (cd services/web && npm ci && npm test && npm run typecheck && npm run build)
 
 # Infra local
@@ -310,6 +315,9 @@ docker compose config -q && echo "compose válido"
 
 ## 8. Troubleshooting rápido
 
+> Los incidentes reales con su causa, fix y commit están en
+> [`incidents-and-fixes.md`](incidents-and-fixes.md).
+
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | `docker: unknown command: docker compose` | Falta el plugin Compose | `sudo apt install docker-compose-v2` o instalación manual del paso 0 |
@@ -317,3 +325,5 @@ docker compose config -q && echo "compose válido"
 | API no conecta a la base | Editaste `POSTGRES_*` y quedó un `DATABASE_URL` viejo en `.env` | Borra `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o ajústalo para que coincida |
 | `/reports` devuelve 503 | Worker detenido o arrancando | `docker compose ps` / `docker compose logs worker` |
 | Quieres empezar de cero | Datos viejos en volúmenes | `docker compose down -v && docker compose up --build` |
+| La web se abre logueada pero la lista está vacía y crear una tarea falla con error 500 | Token JWT viejo tras recrear la base | Refresca la página: la API responde 401 y la web vuelve al login automáticamente (fix `c5c2543`) |
+| Los reportes responden 503 | Worker detenido | `docker compose up -d worker` y reintenta |

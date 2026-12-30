@@ -10,7 +10,7 @@
 [![React](https://img.shields.io/badge/Web-React%2019%20·%20TanStack%20Query-61DAFB?logo=react&logoColor=black)](services/web)
 [![Docker](https://img.shields.io/badge/Docker%20Compose-1%20comando-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Terraform](https://img.shields.io/badge/AWS-Terraform%20%2B%20secretos-7B42BC?logo=terraform&logoColor=white)](terraform)
-[![Tests](https://img.shields.io/badge/tests-132%20unitarios%20(API%2068%20·%20worker%2045%20·%20web%2019)-2ea44f)](#-testing-y-verificación)
+[![Tests](https://img.shields.io/badge/tests-135%20unitarios%20(API%2068%20·%20worker%2045%20·%20web%2022)-2ea44f)](#-testing-y-verificación)
 [![Estado](https://img.shields.io/badge/verificado-docker%20compose%20up%20--build%20%E2%9C%93-2ea44f)](#-verificación-paso-a-paso)
 
 **Proyecto full stack — API NestJS · Worker Python · Frontend React · Docker · AWS**
@@ -22,6 +22,10 @@
 <p align="center"><em>Panel <strong>Actividad del worker</strong>: los eventos de Redis Streams y la proyección se ven en vivo en la UI, sin usar la consola.</em></p>
 
 ![Actividad del worker](docs/screenshots/activity.png)
+
+<p align="center"><em>Al completar una tarea aparece un toast de confirmación y un chime opcional (botón “Sonido” del panel).</em></p>
+
+![Toast de tarea completada](docs/screenshots/notifications.png)
 
 > 🧭 **Tres servicios que se hablan entre sí** (API NestJS + worker Python + frontend React),
 > base PostgreSQL real en contenedor con volumen persistente, eventos por **Redis Streams**,
@@ -77,8 +81,10 @@ Node ni Python en la máquina: todo corre en contenedores.
 **Flujo de prueba en 30 segundos** (sin `curl`): abre <http://localhost:8080>,
 crea una cuenta, agrega una tarea, cámbiala a *En curso → Completada* y pulsa
 **Generar reporte**. Abajo vas a ver el panel **Actividad del worker** actualizándose
-solo con los eventos que consume de Redis (sin comandos). El detalle con `curl` y qué
-mirar está en [`docs/verification.md`](docs/verification.md).
+solo con los eventos que consume de Redis (sin comandos). Al completar una tarea verás
+además un **toast** de confirmación y un chime corto (activable/desactivable con el botón
+“Sonido” del panel). El detalle con `curl` y qué mirar está en
+[`docs/verification.md`](docs/verification.md).
 
 ---
 
@@ -89,7 +95,7 @@ mirar está en [`docs/verification.md`](docs/verification.md).
 | **3 servicios que se comunican** | API NestJS ↔ PostgreSQL y Redis Streams; worker Python consume eventos y proyecta métricas; frontend React consume solo la API. Dos canales a propósito: **eventos asíncronos** (Redis Streams) y **HTTP sincrónico** (reportes). |
 | **CRUD + JWT (Servicio A)** | `POST /auth/register`, `POST /auth/login` con bcrypt + JWT; CRUD de tareas con ownership, filtros, paginación y transiciones de estado validadas por una política de dominio (transición inválida → `409 INVALID_TRANSITION`). |
 | **SOLID + ≥2 patrones con propósito** | Repository, Dependency Injection, Strategy (event publisher y notificación), Factory (entidades/eventos), Policy de dominio y Consumer group con proyección (CQRS ligero). Justificación y alternativas descartadas en los [ADR](docs/adr/). |
-| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 132 tests unitarios, commits atómicos por unidad de trabajo. |
+| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 135 tests unitarios, commits atómicos por unidad de trabajo. |
 | **Worker Python (Servicio B)** | Consume `taskflow:events` con consumer group + `XACK`, mantiene la proyección `taskflow:projection`, genera reportes JSON/CSV con métricas (pendientes vs. completadas, tasa de finalización, tiempo promedio de resolución) y simula notificación (`log` o `webhook`). |
 | **Frontend minimalista (Servicio C)** | React 19 + TanStack Query: login/registro, lista con filtro y paginación, crear/editar/eliminar, solo transiciones válidas, panel de reporte con descarga CSV, estados de carga/error/vacío y manejo de 401. |
 | **Un solo comando** | `docker compose up --build` con healthchecks y `depends_on: service_healthy`; nada de dependencias locales. |
@@ -150,7 +156,7 @@ flowchart LR
 | --- | --- | --- |
 | **api** | `src/{auth,tasks,reports,health,shared}`; cada feature en `domain/application/infrastructure/presentation` | `pg` con pool y handler de errores (sobrevive a reinicios de Postgres) + migración SQL idempotente al boot (tabla `schema_migrations`); `XADD ... MAXLEN ~ 10000`; proxy de reportes con timeout y `503 WORKER_UNAVAILABLE`; guard JWT global con `@Public()` y guard interno para `/internal/*`; validación de entorno fail-fast |
 | **worker** | `app/{config,domain,metrics,projection,notifications,consumer,reports,main}.py` | Consumer group + handlers por tipo de evento + `XACK` solo tras procesar; métricas puras; CSV `metric,value`; persiste `<reportId>.json/.csv` en `REPORTS_DIR`; seed desde `GET /api/v1/internal/tasks/snapshot` si la proyección está vacía; estrategia `log` \| `webhook`; reconexión con backoff y logging de aplicación a INFO |
-| **web** | `src/{lib,hooks,state,views}` | `api-client` normaliza errores del contrato a `ApiError` y emite `auth-expired` en 401; TanStack Query con `queryKey ['tasks', filtros]` e invalidación tras mutaciones; botones de estado limitados por `task-transitions.ts`; reporte bajo demanda + descarga CSV vía Blob; panel **Actividad del worker** con polling cada 3 s (`GET /activity`) para ver los eventos de Redis sin usar la consola |
+| **web** | `src/{lib,hooks,state,views}` | `api-client` normaliza errores del contrato a `ApiError` y emite `auth-expired` en 401; TanStack Query con `queryKey ['tasks', filtros]` e invalidación tras mutaciones; botones de estado limitados por `task-transitions.ts`; reporte bajo demanda + descarga CSV vía Blob; panel **Actividad del worker** con polling cada 3 s (`GET /activity`) para ver los eventos de Redis sin usar la consola; **toast + chime opcional** al completar una tarea |
 
 ---
 
@@ -377,7 +383,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **API** | `cd services/api && npm test` | **68 tests / 13 suites**: política de transiciones, invariantes de `Task`/`TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload JWT), factory de eventos (`task.completed`), `EventPublisherFactory`, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guards JWT (incluye usuario inexistente → 401) e interno, filtro global de errores, validación de entorno, proxy de reportes (éxito, error worker→503, fallo de red), pool de Postgres (handler de error sin crash), actividad del worker (`GET /activity`, eventos malformados ignorados) | ✅ |
 | **Worker** | `cd services/worker && .venv/bin/pytest -q` | **45 tests**: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (archivo JSON/CSV, seed desde API mockeada), rutas FastAPI y configuración, logging a INFO | ✅ |
-| **Web** | `cd services/web && npm test` | **19 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query, helpers de CSV y de actividad (`eventLabel`, `statusLabel`, `formatActivityTime`) | ✅ |
+| **Web** | `cd services/web && npm test` | **22 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query, helpers de CSV, de actividad (`eventLabel`, `statusLabel`, `formatActivityTime`) y de notificaciones (toasts solo para `task.completed` nuevos) | ✅ |
 | **Compose** | `docker compose config -q` | Sintaxis y renderizado de la configuración completa | ✅ |
 | **Infra local** | `bash -n setup.sh && bash -n deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
 | **Terraform** | `terraform fmt -check -recursive` + `validate` por env | Módulos, variables, referencias y tipos (sin credenciales AWS) | ✅ |
@@ -394,7 +400,9 @@ proxy Nginx tras recrear `api`). El detalle reproducible está en
 
 ## ✅ Verificación paso a paso
 
-Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Resumen:
+Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Los problemas
+reales detectados durante la verificación y sus fixes están documentados en
+[`docs/incidents-and-fixes.md`](docs/incidents-and-fixes.md). Resumen:
 
 1. **Requisitos**: `docker version` y `docker compose version` (si falta el plugin:
    `sudo apt install docker-compose-v2`). Puertos 8080 y 3000 libres.
@@ -429,13 +437,17 @@ Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Res
 
 ## 🩺 Troubleshooting
 
+> Los incidentes encontrados con su causa raíz y su fix están en
+> [`docs/incidents-and-fixes.md`](docs/incidents-and-fixes.md).
+
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | `docker: unknown command: docker compose` | Falta el plugin Compose v2 | `sudo apt install docker-compose-v2` o instalación manual del plugin en `~/.docker/cli-plugins` |
 | `port is already allocated` | 8080 o 3000 ocupados | Cambia `WEB_PORT`/`API_PORT` en `.env` y vuelve a levantarlo |
 | La UI muestra “La respuesta del servidor no es JSON válido” | Nginx no pudo resolver `api` (502) | Con el `resolver 127.0.0.11` actual ya no ocurre; si pasa, `docker compose logs web` y `docker compose restart web` |
 | La API no conecta a Postgres | `POSTGRES_*` editado en `.env` con un `DATABASE_URL` viejo | Borra `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o ajústalo para que coincida |
-| `/reports` responde 503 | Worker detenido/arrancando | `docker compose ps` y `docker compose logs worker` |
+| `/reports` responde 503 | Worker detenido/arrancando | `docker compose ps`, `docker compose logs worker` y `docker compose up -d worker` |
+| La web se abre logueada con lista vacía y falla al crear una tarea | Token JWT viejo tras recrear la base (`down -v`) | Refresca la página: la API responde 401 y la web limpia la sesión y vuelve al login (fix `c5c2543`); también puedes borrar `taskflow.token` de `localStorage` |
 | Quieres empezar de cero | Datos en volúmenes | `docker compose down -v && docker compose up --build` |
 
 ---
@@ -487,6 +499,7 @@ de alcance documentadas.
 │   ├── architecture.md       ← C4, secuencias, estados, ERD, patrones (Mermaid)
 │   ├── aws-architecture.md   ← arquitectura AWS, IAM, secretos, costos, despliegue
 │   ├── verification.md       ← runbook paso a paso + checklist de verificación
+│   ├── incidents-and-fixes.md ← problemas reales encontrados y sus correcciones
 │   ├── linux.md              ← decisión y uso de los scripts Linux/Nginx
 │   ├── screenshots/          ← captura real de la UI
 │   └── adr/0001…0006-*.md    ← decisiones con alternativas descartadas
