@@ -1,0 +1,9 @@
+.venv/
+.uv-cache/
+.uv-python/
+.pytest_cache/
+.pytest-tmp/
+.tmp/
+__pycache__/
+*.py[cod]
+reports/
