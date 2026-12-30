@@ -18,7 +18,7 @@ flowchart TB
     user["Usuario / Evaluador<br/>(navegador)"]
 
     subgraph aws["Cuenta AWS — VPC 10.20.0.0/16 (dev) / 10.30.0.0/16 (prod)"]
-        route53["Route 53 + ACM<br/>(TLS opcional)"]
+        route53["DNS / Route 53 + ACM<br/>(externo, opcional)"]
         alb["Application Load Balancer<br/>(subredes públicas, :80/:443)"]
 
         subgraph app["Subredes privadas de aplicación (NAT)"]
@@ -39,7 +39,8 @@ flowchart TB
         cw["CloudWatch<br/>Logs + Métricas + Alarmas<br/>Dashboard + SNS"]
     end
 
-    user -->|"HTTPS :443"| route53 --> alb
+    user -->|"HTTPS :443"| alb
+    route53 -.->|"DNS + ARN del certificado"| alb
     alb -->|"/ (default)"| web
     alb -->|"/api/* → TG api"| api
     web -.->|"fetch /api/* (mismo origen vía ALB)"| alb
@@ -101,8 +102,12 @@ flowchart LR
   el worker al API (`API_URL`) sin IPs fijas.
 - **ALB**: público, enruta `/api/*` al target group de `api` y el resto (SPA) a
   `web`. El worker **no se expone** al ALB ni tiene puerto público; solo es
-  alcanzable dentro de la VPC. Con `enable_https=true` el listener 80 redirige a
-  443 y se usa el certificado ACM indicado.
+  alcanzable dentro de la VPC. Con `enable_https=true` el listener 80 **solo
+  redirige** a 443 (la regla `/api/*` en HTTP no se crea, para que el tráfico
+  autenticado nunca viaje en claro), el listener 443 usa el certificado ACM y
+  Redis se consume con `rediss://` (TLS, acorde al cifrado en tránsito de
+  ElastiCache). Route 53 no se gestiona en este stack: el DNS es externo y ACM es
+  un ARN provisto por variable.
 
 ## 3. Flujo de una request
 
@@ -207,7 +212,7 @@ sequenceDiagram
 
 | Rol | Permisos | Para qué |
 | --- | --- | --- |
-| **ECS execution** (`taskflow-<env>-ecs-execution`) | `AmazonECSTaskExecutionRolePolicy` + `secretsmanager:GetSecretValue` sobre los 3 ARNs | Pull de imagen, logs a CloudWatch e inyección de secretos. |
+| **ECS execution** (`taskflow-<env>-ecs-execution`) | `ecr:GetAuthorizationToken` (única acción account-wide posible, aislada), pull (`BatchCheckLayerAvailability`, `BatchGetImage`, `GetDownloadUrlForLayer`) sobre los 3 repositorios, `logs:CreateLogStream`/`PutLogEvents` sobre los 3 log groups y `secretsmanager:GetSecretValue` sobre los 3 ARNs | Pull de imagen, logs a CloudWatch e inyección de secretos. No se usa la política administrada `AmazonECSTaskExecutionRolePolicy` para no ampliar permisos. |
 | **API task** (`taskflow-<env>-api-task`) | `s3:GetObject` en `reports/*` + `s3:ListBucket` con prefijo `reports/*` | Leer reportes generados. Sin secretos (los inyecta el agente de ECS). |
 | **Worker task** (`taskflow-<env>-worker-task`) | `s3:GetObject/PutObject/DeleteObject` en `reports/*` + `s3:ListBucket` prefijo `reports/*` | Persistir y rotar reportes. |
 | **Web task** | Sin *task role* | Nginx/SPA no llama APIs de AWS. |

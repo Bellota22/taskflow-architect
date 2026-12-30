@@ -71,6 +71,8 @@ module "iam" {
   source = "./modules/iam"
 
   name_prefix               = local.name_prefix
+  region                    = var.region
+  ecr_repository_arns       = values(module.ecr.repository_arns)
   db_credentials_secret_arn = module.secret_management.db_credentials_secret_arn
   jwt_secret_arn            = module.secret_management.jwt_secret_arn
   internal_token_secret_arn = module.secret_management.internal_token_secret_arn

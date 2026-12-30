@@ -1,4 +1,5 @@
 data "aws_partition" "current" {}
+data "aws_caller_identity" "current" {}
 
 locals {
   ecs_tasks_trust = jsonencode({
@@ -17,6 +18,11 @@ locals {
     var.jwt_secret_arn,
     var.internal_token_secret_arn,
   ]
+
+  log_stream_arns = [
+    for service in ["api", "worker", "web"] :
+    "arn:${data.aws_partition.current.partition}:logs:${var.region}:${data.aws_caller_identity.current.account_id}:log-group:/ecs/${var.name_prefix}/${service}:*"
+  ]
 }
 
 # Execution role used by the ECS agent to pull images, write logs and inject secrets.
@@ -25,9 +31,61 @@ resource "aws_iam_role" "execution" {
   assume_role_policy = local.ecs_tasks_trust
 }
 
-resource "aws_iam_role_policy_attachment" "execution_managed" {
-  role       = aws_iam_role.execution.name
-  policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+# GetAuthorizationToken is account-wide by AWS design; keep this unavoidable
+# wildcard isolated instead of attaching the broad AWS-managed execution policy.
+resource "aws_iam_role_policy" "execution_ecr_authorization" {
+  name = "${var.name_prefix}-ecs-execution-ecr-authorization"
+  role = aws_iam_role.execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "AuthorizeECR"
+        Effect   = "Allow"
+        Action   = ["ecr:GetAuthorizationToken"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "execution_ecr_pull" {
+  name = "${var.name_prefix}-ecs-execution-ecr-pull"
+  role = aws_iam_role.execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "PullTaskFlowImages"
+        Effect = "Allow"
+        Action = [
+          "ecr:BatchCheckLayerAvailability",
+          "ecr:BatchGetImage",
+          "ecr:GetDownloadUrlForLayer",
+        ]
+        Resource = var.ecr_repository_arns
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "execution_logs" {
+  name = "${var.name_prefix}-ecs-execution-logs"
+  role = aws_iam_role.execution.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "WriteTaskFlowLogs"
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+        Resource = local.log_stream_arns
+      }
+    ]
+  })
 }
 
 # Least privilege: the execution role can read only the three TaskFlow secrets.

@@ -3,7 +3,7 @@ locals {
   worker_image = "${var.worker_repository_url}:${var.image_tag}"
   web_image    = "${var.web_repository_url}:${var.image_tag}"
 
-  redis_url = "redis://${var.redis_endpoint}:6379"
+  redis_url = "rediss://${var.redis_endpoint}:6379"
 
   common_environment = [
     { name = "REDIS_URL", value = local.redis_url },
@@ -266,7 +266,11 @@ resource "aws_lb_listener" "http" {
   }
 }
 
+# When HTTPS is enabled the HTTP listener only redirects, so no /api rule may
+# shadow the redirect and serve authenticated traffic over cleartext.
 resource "aws_lb_listener_rule" "http_api" {
+  count = var.enable_https ? 0 : 1
+
   listener_arn = aws_lb_listener.http.arn
   priority     = 10
 
@@ -344,11 +348,7 @@ resource "aws_ecs_service" "api" {
     registry_arn = var.api_discovery_service_arn
   }
 
-  depends_on = [aws_lb_listener.http, aws_lb_listener_rule.http_api]
-
-  lifecycle {
-    ignore_changes = [task_definition]
-  }
+  depends_on = [aws_lb_listener.http]
 }
 
 resource "aws_ecs_service" "worker" {
@@ -371,10 +371,6 @@ resource "aws_ecs_service" "worker" {
 
   service_registries {
     registry_arn = var.worker_discovery_service_arn
-  }
-
-  lifecycle {
-    ignore_changes = [task_definition]
   }
 }
 
@@ -403,8 +399,4 @@ resource "aws_ecs_service" "web" {
   }
 
   depends_on = [aws_lb_listener.http]
-
-  lifecycle {
-    ignore_changes = [task_definition]
-  }
 }

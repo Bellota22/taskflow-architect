@@ -99,7 +99,7 @@ before relying on alarm notifications.
 
 | Role | Permissions |
 | --- | --- |
-| ECS execution | AWS managed ECR/logs execution policy; `GetSecretValue` on exactly three secret ARNs (used by ECS to inject container secrets) |
+| ECS execution | ECR pull on exactly the three repository ARNs; cloudwatch logs on the three service log groups; `GetSecretValue` on exactly three secret ARNs (used by ECS to inject container secrets). `ecr:GetAuthorizationToken` is the only AWS-wide action (it cannot be scoped) and is isolated in its own policy; the broad AWS-managed execution policy is not attached. |
 | API task | `s3:GetObject` under `reports/*` and `s3:ListBucket` restricted to prefix `reports/*` |
 | Worker task | `s3:GetObject`/`PutObject`/`DeleteObject` under `reports/*` and `s3:ListBucket` restricted to prefix `reports/*` |
 | Web task | No task role and no application-level AWS API permissions |

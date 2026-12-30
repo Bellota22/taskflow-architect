@@ -3,6 +3,16 @@ variable "name_prefix" {
   type        = string
 }
 
+variable "region" {
+  description = "AWS region used to scope CloudWatch Logs permissions."
+  type        = string
+}
+
+variable "ecr_repository_arns" {
+  description = "Exact ECR repository ARNs from which the execution role may pull."
+  type        = list(string)
+}
+
 variable "db_credentials_secret_arn" {
   description = "Secrets Manager ARN holding the Postgres credentials and DATABASE_URL."
   type        = string
