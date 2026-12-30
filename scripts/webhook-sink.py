@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Minimal webhook receiver to demo TaskFlow worker notifications.
 
 Listens on 0.0.0.0:WEBHOOK_PORT (default 5678), answers 200 to every POST and
