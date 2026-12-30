@@ -1,15 +1,25 @@
+import { useState } from 'react';
+import { useActivity } from './hooks/useActivity';
+import { loadSoundPreference, saveSoundPreference } from './lib/sound';
 import { useAuth } from './state/auth-context';
 import { ActivityPanel } from './views/ActivityPanel';
+import { ActivityToasts } from './views/ActivityToasts';
 import { AuthView } from './views/AuthView';
 import { ReportPanel } from './views/ReportPanel';
 import { TasksView } from './views/TasksView';
 
-export default function App() {
-  const { isAuthenticated, email, logout } = useAuth();
-
-  if (!isAuthenticated) return <AuthView />;
-
+function AuthenticatedApp({ email, logout }: { email: string | null; logout: () => void }) {
+  const [soundEnabled, setSoundEnabled] = useState(loadSoundPreference);
+  const activity = useActivity();
   const initial = (email ?? '?').trim().charAt(0).toUpperCase() || '?';
+
+  const toggleSound = () => {
+    setSoundEnabled((current) => {
+      const next = !current;
+      saveSoundPreference(next);
+      return next;
+    });
+  };
 
   return (
     <div className="app-shell">
@@ -37,9 +47,21 @@ export default function App() {
         </div>
         <div className="app-sidebar">
           <ReportPanel />
-          <ActivityPanel />
+          <ActivityPanel
+            activity={activity}
+            soundEnabled={soundEnabled}
+            onToggleSound={toggleSound}
+          />
         </div>
       </main>
+      <ActivityToasts activity={activity} soundEnabled={soundEnabled} />
     </div>
   );
+}
+
+export default function App() {
+  const { isAuthenticated, email, logout } = useAuth();
+
+  if (!isAuthenticated) return <AuthView />;
+  return <AuthenticatedApp email={email} logout={logout} />;
 }

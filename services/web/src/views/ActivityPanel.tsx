@@ -1,9 +1,16 @@
-import { useActivity } from '../hooks/useActivity';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { eventLabel, formatActivityTime, statusLabel } from '../lib/activity';
 import { errorMessage } from '../lib/error-message';
+import type { ActivitySnapshot } from '../lib/types';
 
-export function ActivityPanel() {
-  const { data, error, isPending } = useActivity();
+interface ActivityPanelProps {
+  activity: UseQueryResult<ActivitySnapshot, Error>;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+}
+
+export function ActivityPanel({ activity, soundEnabled, onToggleSound }: ActivityPanelProps) {
+  const { data, error, isPending } = activity;
 
   return (
     <section className="panel" aria-labelledby="activity-title" aria-busy={isPending}>
@@ -12,9 +19,21 @@ export function ActivityPanel() {
           <h2 id="activity-title">Actividad del worker</h2>
           <p className="hint">Eventos de Redis Streams y proyección, se actualiza cada 3 s.</p>
         </div>
-        <span className="activity-count" title="Tareas en la proyección del worker">
-          {data ? `${data.projection.tasks} en proyección` : '—'}
-        </span>
+        <div className="activity-header-actions">
+          <span className="activity-count" title="Tareas en la proyección del worker">
+            {data ? `${data.projection.tasks} en proyección` : '—'}
+          </span>
+          <button
+            type="button"
+            className="sound-toggle"
+            aria-pressed={soundEnabled}
+            aria-label={soundEnabled ? 'Desactivar sonido de notificaciones' : 'Activar sonido de notificaciones'}
+            title={soundEnabled ? 'Sonido de notificaciones activado' : 'Sonido de notificaciones desactivado'}
+            onClick={onToggleSound}
+          >
+            Sonido
+          </button>
+        </div>
       </div>
       {error && <p className="error" role="alert">{errorMessage(error)}</p>}
       {isPending && !data && <p className="hint" role="status">Cargando actividad…</p>}
