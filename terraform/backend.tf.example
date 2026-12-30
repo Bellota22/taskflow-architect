@@ -1,0 +1,16 @@
+# Copy this file as backend.tf in the selected environment and replace the
+# placeholders before running terraform init. Create the versioned state bucket
+# and DynamoDB lock table during the one-time bootstrap, outside this stack.
+terraform {
+  backend "s3" {
+    bucket         = "taskflow-terraform-state-change-me"
+    key            = "taskflow/dev/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    kms_key_id     = "alias/taskflow-terraform-state"
+    dynamodb_table = "taskflow-terraform-locks"
+  }
+}
+
+# To migrate an existing local state after configuring this backend:
+# terraform init -migrate-state

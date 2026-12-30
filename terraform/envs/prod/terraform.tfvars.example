@@ -1,0 +1,5 @@
+region               = "us-east-1"
+enable_https         = true
+acm_certificate_arn  = "arn:aws:acm:us-east-1:111122223333:certificate/REPLACE-WITH-REAL-CERT"
+alarm_email          = "oncall@example.com"
+image_tag            = "REPLACE-WITH-GIT-SHA"

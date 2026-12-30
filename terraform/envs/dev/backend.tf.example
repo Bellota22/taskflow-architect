@@ -1,0 +1,13 @@
+# Copy this file as backend.tf in terraform/envs/dev and replace the
+# placeholders before running terraform init. See docs/aws-architecture.md
+# for the one-time bootstrap of the versioned state bucket and lock table.
+terraform {
+  backend "s3" {
+    bucket         = "taskflow-terraform-state-change-me"
+    key            = "taskflow/dev/terraform.tfstate"
+    region         = "us-east-1"
+    encrypt        = true
+    kms_key_id     = "alias/taskflow-terraform-state"
+    dynamodb_table = "taskflow-terraform-locks"
+  }
+}
