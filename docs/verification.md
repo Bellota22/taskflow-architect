@@ -1,8 +1,9 @@
 # Verificación paso a paso — TaskFlow Architect
 
 Guía reproducible para comprobar, de punta a punta, que el sistema funciona y
-**entender por qué** cada pieza está bien. Nada de esto requiere instalar
-dependencias locales de Node/Python: todo corre en contenedores.
+**entender por qué** cada pieza está bien. Levantar y usar el sistema (pasos 1-5 y 7)
+no requiere instalar Node/Python localmente: todo corre en contenedores. Solo el paso 6
+(tests unitarios fuera de Docker) usa las toolchains locales (`npm`, `uv`).
 
 ## 0. Prerrequisitos (una sola vez)
 
@@ -173,23 +174,33 @@ docker compose exec db psql -U taskflow -d taskflow -c 'select count(*) from tas
 docker compose exec db psql -U taskflow -d taskflow -c 'select * from schema_migrations;'
 ```
 
-### Probarlo vos mismo (persistencia real)
+### Probarlo vos mismo (persistencia real y resiliencia)
 
 ```bash
-# Crear una tarea por API (ver paso 2), después:
-docker compose restart db redis api worker
-docker compose ps                       # esperar todo healthy de nuevo
-# Login de nuevo y listar tareas: la tarea sigue ahí.
+# Crear una tarea por API (ver paso 2). Contar arranques de la API ANTES:
+BEFORE=$(docker compose logs api | grep -c "Nest application successfully started")
+
+# 1) Reiniciar SOLO la base (no la API): la API debe reconectar sin crashear
+docker compose restart db
+docker compose ps                                   # db healthy de nuevo
+curl -s http://localhost:3000/api/v1/health          # db: up
+AFTER=$(docker compose logs api | grep -c "Nest application successfully started")
+echo "$BEFORE -> $AFTER (igual = el proceso de la API no se cayó)"
+docker compose logs api | grep "Idle PostgreSQL client error" | tail -1
+
+# 2) Reiniciar Redis: el worker reconecta con backoff y sigue consumiendo
+docker compose restart redis
+docker compose logs worker | grep -i "Redis consumer disconnected" | tail -1
+
+# 3) Persistencia: reiniciar todo y comprobar que los datos siguen ahí
+docker compose restart api worker web
+docker compose ps                                   # esperar todo healthy
+# Login de nuevo y listar tareas: la tarea sigue ahí (volúmenes pg_data/redis_data/reports_data).
 ```
 
-La API debe reconectar sola a Postgres (loguea un warning
-`Idle PostgreSQL client error (pool will reconnect)` sin crashear) y el worker
-reconecta al stream (`Redis consumer disconnected; reconnecting...`). Para
-verificar que no se cayó el proceso de la API tras el restart de `db`:
-
-```bash
-docker compose logs api | grep -c "Nest application successfully started"   # debe seguir en 1
-```
+`BEFORE` y `AFTER` deben ser iguales: es la prueba de que Postgres cayéndose ya no tumba
+el proceso de la API (warning en logs y reintento del pool), y de que el worker reconecta
+al stream en lugar de morir.
 
 ## 5. Verificar el frontend a mano (checklist)
 

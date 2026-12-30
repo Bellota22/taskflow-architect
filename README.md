@@ -269,9 +269,12 @@ docker compose exec redis redis-cli XLEN taskflow:events
 | `web` | `services/web` (nginx-unprivileged, `USER nginx`) | `${WEB_PORT:-8080}` → 8080 | `GET /` |
 
 Los defaults `${VAR:-default}` permiten arrancar sin `.env`; `env.example` documenta cada
-variable. Los contenedores `api` y `worker` escuchan siempre en su puerto interno
-(3000/8000); `API_PORT` y `WEB_PORT` solo mueven el puerto publicado en el host. Si cambiás
-`POSTGRES_*`, Compose deriva `DATABASE_URL` automáticamente (salvo que la fijes a mano).
+variable. La `api` escucha siempre en 3000 (el contenedor) y `API_PORT` solo mueve el
+puerto publicado en el host; `WEB_PORT` hace lo mismo para la web (8080 interno). El
+`worker` no se publica y escucha en `WORKER_PORT` (default 8000); el `WORKER_URL` de la
+API se deriva de `WORKER_PORT` si queda vacío, así cambiar el puerto no rompe el proxy de
+reportes. Si cambiás `POSTGRES_*`, Compose deriva `DATABASE_URL` automáticamente (salvo
+que la fijes a mano).
 
 **Nginx** (`services/web/nginx/default.conf`): SPA fallback (`try_files ... /index.html`),
 proxy `/api/` → `http://api:3000` con `resolver 127.0.0.11` + variable para re-resolver el
@@ -350,7 +353,7 @@ flowchart LR
 | **Worker** | `cd services/worker && .venv/bin/pytest -q` | **44 tests**: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (archivo JSON/CSV, seed desde API mockeada), rutas FastAPI y configuración, logging a INFO | ✅ |
 | **Web** | `cd services/web && npm test` | **15 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query y helpers de CSV | ✅ |
 | **Compose** | `docker compose config -q` | Sintaxis y renderizado de la configuración completa | ✅ |
-| **Infra local** | `bash -n setup.sh deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
+| **Infra local** | `bash -n setup.sh && bash -n deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
 | **Terraform** | `terraform fmt -check -recursive` + `validate` por env | Módulos, variables, referencias y tipos (sin credenciales AWS) | ✅ |
 
 **Verificación en vivo realizada** (Ubuntu, Docker 29.1.3, Compose v5.8.1):
@@ -485,6 +488,7 @@ feat(web): add React TanStack Query client for tasks and reports
 feat(infra): add Docker Compose stack, Linux setup/deploy scripts and Nginx proxy
 feat(terraform): add AWS Terraform stack with ECS, IAM, S3 and observability
 fix(api): track reports proxy module and its unit tests
+fix(terraform): close review findings on HTTPS redirect, Redis TLS and IAM scope
 fix(api): keep the pool alive when PostgreSQL drops idle connections
 fix(worker): expose application INFO logs and honor WORKER_PORT
 fix(web): re-resolve the api upstream through Docker DNS
