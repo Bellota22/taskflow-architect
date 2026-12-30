@@ -44,7 +44,8 @@ services:
       API_PORT: "3000"
       INTERNAL_TOKEN: "${INTERNAL_TOKEN:-dev-internal-token}"
       EVENT_PUBLISHER: "${EVENT_PUBLISHER:-redis}"
-      WORKER_URL: "${WORKER_URL:-http://worker:8000}"
+      # Derived from WORKER_PORT so moving the worker port keeps the proxy in sync.
+      WORKER_URL: "${WORKER_URL:-http://worker:${WORKER_PORT:-8000}}"
     ports:
       - "${API_PORT:-3000}:3000"
     healthcheck:
