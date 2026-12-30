@@ -219,6 +219,10 @@ Abrí <http://localhost:8080> y recorré:
       descarga el CSV (Blob). Si se detiene el worker
       (`docker compose stop worker`), el error `WORKER_UNAVAILABLE` se muestra
       en pantalla; al levantarlo de nuevo (`docker compose start worker`) vuelve.
+- [ ] **Actividad del worker (visual, sin comandos)**: el panel inferior muestra
+      los últimos eventos de Redis Streams (`Tarea creada`, `Estado cambiado`,
+      `Tarea completada`, `Tarea eliminada`) con su hora y el contador
+      `N en proyección`; se refresca solo cada 3 s al crear/cambiar tareas.
 - [ ] **401**: si el token expira o es inválido, la sesión se limpia y vuelve al
       login.
 - [ ] **Consola del navegador** sin errores (CSP y headers de seguridad activos:
@@ -227,7 +231,7 @@ Abrí <http://localhost:8080> y recorré:
 ## 6. Tests y validaciones automáticas (sin contenedores)
 
 ```bash
-# API: 65 unit tests (jest) + build TypeScript
+# API: 67 unit tests (jest) + build TypeScript
 (cd services/api && npm ci && npm test && npm run build)
 
 # Worker: 44 tests (pytest, deterministas)
@@ -235,7 +239,7 @@ Abrí <http://localhost:8080> y recorré:
   && uv pip install --python .venv/bin/python -r requirements-dev.txt \
   && .venv/bin/pytest -q)
 
-# Web: 15 tests (vitest) + typecheck + build de producción
+# Web: 18 tests (vitest) + typecheck + build de producción
 (cd services/web && npm ci && npm test && npm run typecheck && npm run build)
 
 # Infra local

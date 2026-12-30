@@ -10,7 +10,7 @@
 [![React](https://img.shields.io/badge/Web-React%2019%20·%20TanStack%20Query-61DAFB?logo=react&logoColor=black)](services/web)
 [![Docker](https://img.shields.io/badge/Docker%20Compose-1%20comando-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Terraform](https://img.shields.io/badge/AWS-Terraform%20%2B%20secretos-7B42BC?logo=terraform&logoColor=white)](terraform)
-[![Tests](https://img.shields.io/badge/tests-124%20unitarios%20(API%2065%20·%20worker%2044%20·%20web%2015)-2ea44f)](#-testing-y-verificación)
+[![Tests](https://img.shields.io/badge/tests-129%20unitarios%20(API%2067%20·%20worker%2044%20·%20web%2018)-2ea44f)](#-testing-y-verificación)
 [![Estado](https://img.shields.io/badge/verificado-docker%20compose%20up%20--build%20%E2%9C%93-2ea44f)](#-verificación-paso-a-paso)
 
 **Reto técnico — Desarrollador/a Full Stack · LimaSoft**
@@ -18,6 +18,10 @@
 </div>
 
 ![TaskFlow UI](docs/screenshots/dashboard.png)
+
+<p align="center"><em>Panel <strong>Actividad del worker</strong>: los eventos de Redis Streams y la proyección se ven en vivo en la UI, sin usar la consola.</em></p>
+
+![Actividad del worker](docs/screenshots/activity.png)
 
 > 🧭 **Tres servicios que se hablan entre sí** (API NestJS + worker Python + frontend React),
 > base PostgreSQL real en contenedor con volumen persistente, eventos por **Redis Streams**,
@@ -72,8 +76,28 @@ Node ni Python en la máquina: todo corre en contenedores.
 
 **Flujo de prueba en 30 segundos** (sin `curl`): abrí <http://localhost:8080>,
 creá una cuenta, agregá una tarea, cambiala a *En curso → Completada* y pulsá
-**Generar reporte**. El detalle con `curl` y qué mirar está en
-[`docs/verification.md`](docs/verification.md).
+**Generar reporte**. Abajo vas a ver el panel **Actividad del worker** actualizándose
+solo con los eventos que consume de Redis (sin comandos). El detalle con `curl` y qué
+mirar está en [`docs/verification.md`](docs/verification.md).
+
+### 🧱 ¿Por qué 5 contenedores si el reto pide 3 servicios?
+
+El reto pide **3 servicios de aplicación**; los otros 2 son **dependencias de
+infraestructura** que ellos mismos necesitan (y que el propio enunciado sugiere: cola
+de mensajes tipo Redis y base de datos):
+
+| Contenedor | Tipo | Rol |
+| --- | --- | --- |
+| **`api`** | Servicio de aplicación A (NestJS) | Backend: JWT, CRUD de tareas, eventos, proxy de reportes |
+| **`worker`** | Servicio de aplicación B (Python) | Consume eventos de Redis y genera reportes JSON/CSV + notificación simulada |
+| **`web`** | Servicio de aplicación C (React + Nginx) | Frontend minimalista con TanStack Query |
+| **`db`** | Infraestructura (PostgreSQL 16) | Persistencia real de usuarios/tareas (volumen `pg_data`) |
+| **`redis`** | Infraestructura (Redis 7) | Cola de eventos (Streams) + proyección del worker (volumen `redis_data`) |
+
+Son 5 procesos porque cada uno tiene una responsabilidad y ciclo de vida propio; los
+tres servicios de aplicación **se comunican entre sí** por HTTP (API → worker, worker →
+snapshot interno) y por Redis Streams (API publica → worker consume). En AWS, `db` y
+`redis` se reemplazan por RDS y ElastiCache gestionados (`docs/aws-architecture.md`).
 
 ---
 
@@ -84,7 +108,7 @@ creá una cuenta, agregá una tarea, cambiala a *En curso → Completada* y puls
 | **3 servicios que se comunican** | API NestJS ↔ PostgreSQL y Redis Streams; worker Python consume eventos y proyecta métricas; frontend React consume solo la API. Dos canales a propósito: **eventos asíncronos** (Redis Streams) y **HTTP sincrónico** (reportes). |
 | **CRUD + JWT (Servicio A)** | `POST /auth/register`, `POST /auth/login` con bcrypt + JWT; CRUD de tareas con ownership, filtros, paginación y transiciones de estado validadas por una política de dominio (transición inválida → `409 INVALID_TRANSITION`). |
 | **SOLID + ≥2 patrones con propósito** | Repository, Dependency Injection, Strategy (event publisher y notificación), Factory (entidades/eventos), Policy de dominio y Consumer group con proyección (CQRS ligero). Justificación y alternativas descartadas en los [ADR](docs/adr/). |
-| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 124 tests unitarios, commits atómicos por unidad de trabajo. |
+| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 129 tests unitarios, commits atómicos por unidad de trabajo. |
 | **Worker Python (Servicio B)** | Consume `taskflow:events` con consumer group + `XACK`, mantiene la proyección `taskflow:projection`, genera reportes JSON/CSV con métricas (pendientes vs. completadas, tasa de finalización, tiempo promedio de resolución) y simula notificación (`log` o `webhook`). |
 | **Frontend minimalista (Servicio C)** | React 19 + TanStack Query: login/registro, lista con filtro y paginación, crear/editar/eliminar, solo transiciones válidas, panel de reporte con descarga CSV, estados de carga/error/vacío y manejo de 401. |
 | **Un solo comando** | `docker compose up --build` con healthchecks y `depends_on: service_healthy`; nada de dependencias locales. |
@@ -145,7 +169,7 @@ flowchart LR
 | --- | --- | --- |
 | **api** | `src/{auth,tasks,reports,health,shared}`; cada feature en `domain/application/infrastructure/presentation` | `pg` con pool y handler de errores (sobrevive a reinicios de Postgres) + migración SQL idempotente al boot (tabla `schema_migrations`); `XADD ... MAXLEN ~ 10000`; proxy de reportes con timeout y `503 WORKER_UNAVAILABLE`; guard JWT global con `@Public()` y guard interno para `/internal/*`; validación de entorno fail-fast |
 | **worker** | `app/{config,domain,metrics,projection,notifications,consumer,reports,main}.py` | Consumer group + handlers por tipo de evento + `XACK` solo tras procesar; métricas puras; CSV `metric,value`; persiste `<reportId>.json/.csv` en `REPORTS_DIR`; seed desde `GET /api/v1/internal/tasks/snapshot` si la proyección está vacía; estrategia `log` \| `webhook`; reconexión con backoff y logging de aplicación a INFO |
-| **web** | `src/{lib,hooks,state,views}` | `api-client` normaliza errores del contrato a `ApiError` y emite `auth-expired` en 401; TanStack Query con `queryKey ['tasks', filtros]` e invalidación tras mutaciones; botones de estado limitados por `task-transitions.ts`; reporte bajo demanda + descarga CSV vía Blob |
+| **web** | `src/{lib,hooks,state,views}` | `api-client` normaliza errores del contrato a `ApiError` y emite `auth-expired` en 401; TanStack Query con `queryKey ['tasks', filtros]` e invalidación tras mutaciones; botones de estado limitados por `task-transitions.ts`; reporte bajo demanda + descarga CSV vía Blob; panel **Actividad del worker** con polling cada 3 s (`GET /activity`) para ver los eventos de Redis sin usar la consola |
 
 ---
 
@@ -206,6 +230,7 @@ Base `/api/v1`; detalle completo en [`docs/contracts.md`](docs/contracts.md).
 | PATCH | `/tasks/:id/status` | Bearer | transición validada: `pending→in_progress→completed`, `→cancelled`; otra → `409 INVALID_TRANSITION` |
 | GET | `/internal/tasks/snapshot` | `x-internal-token` | `{tasks}` para el seed del worker |
 | POST · GET | `/reports` · `/reports/latest?format=` | Bearer | envelope `{reportId, generatedAt, format, metrics, content?}` |
+| GET | `/activity` | Bearer | `{projection:{tasks}, events:[{eventId,type,occurredAt,taskId,title,status,priority}]}` (últimos eventos del stream para el panel visual del worker) |
 
 **Máquina de estados:** `pending → in_progress | cancelled`; `in_progress → completed | cancelled`;
 `completed` y `cancelled` son terminales.
@@ -276,11 +301,31 @@ API se deriva de `WORKER_PORT` si queda vacío, así cambiar el puerto no rompe 
 reportes. Si cambiás `POSTGRES_*`, Compose deriva `DATABASE_URL` automáticamente (salvo
 que la fijes a mano).
 
-**Nginx** (`services/web/nginx/default.conf`): SPA fallback (`try_files ... /index.html`),
-proxy `/api/` → `http://api:3000` con `resolver 127.0.0.11` + variable para re-resolver el
-nombre al recrearse el contenedor, gzip, y cabeceras de seguridad (CSP, `X-Frame-Options`,
-`X-Content-Type-Options`, `Referrer-Policy`). El host-level `nginx/taskflow.conf` es el
-proxy inverso de un VPS con TLS 1.2/1.3, HSTS, redirección 80→443 y rate limit en auth.
+**¿Para qué sirve Nginx en este proyecto?** Hay dos configuraciones con roles distintos:
+
+1. **Nginx dentro del contenedor `web`** (`services/web/nginx/default.conf`), el que corre
+   en `docker compose`:
+   - **Sirve el frontend estático**: publica el build de React/Vite (`dist/`) en el puerto
+     8080 y es el único puerto de la UI que ves en el host (`http://localhost:8080`).
+   - **Proxy inverso de `/api/`**: reenvía `http://localhost:8080/api/v1/...` al
+     contenedor `api:3000`. Así el navegador habla con **un solo origen** (sin CORS ni
+     puertos extras), el frontend usa rutas relativas `/api/v1` y la topología interna
+     (API, worker, Redis, Postgres) queda oculta.
+   - **Re-resolución dinámica del upstream**: `resolver 127.0.0.11` (DNS interno de Docker)
+     + `proxy_pass $api_upstream`; si `api` se recrea y cambia de IP, Nginx no queda con una
+     IP vieja (evita el clásico `502 Bad Gateway`).
+   - **Fallback de SPA**: cualquier ruta del frontend (`/tasks`, `/login`, etc.) devuelve
+     `index.html` para que React Router/estado funcionen al recargar o entrar por link directo.
+   - **Buenas prácticas HTTP**: gzip, cache inmutable de assets con hash (`/assets/*`),
+     cabeceras de seguridad (CSP, `X-Frame-Options`, `X-Content-Type-Options`,
+     `Referrer-Policy`) y healthcheck `GET /` para el `depends_on` de Compose.
+2. **Nginx del host** (`nginx/taskflow.conf`), para un despliegue en VPS con [`setup.sh`](setup.sh):
+   proxy inverso delante de los contenedores con **TLS 1.2/1.3**, redirección 80→443, HSTS,
+   cabeceras de seguridad, `limit_req` en `/api/v1/auth/` y upstream configurable.
+
+En AWS (Terraform) el ALB cumple este mismo rol de entrada: sirve la SPA desde `web` y
+enruta `/api/*` directo al target group de `api`; el Nginx del contenedor sigue sirviendo
+los estáticos.
 
 **Linux** — [`docs/linux.md`](docs/linux.md) explica cada paso:
 
@@ -349,9 +394,9 @@ flowchart LR
 
 | Servicio | Comando | Qué cubre | Resultado |
 | --- | --- | --- | --- |
-| **API** | `cd services/api && npm test` | **65 tests / 12 suites**: política de transiciones, invariantes de `Task`/`TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload JWT), factory de eventos (`task.completed`), `EventPublisherFactory`, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guards JWT e interno, filtro global de errores, validación de entorno, proxy de reportes (éxito, error worker→503, fallo de red), pool de Postgres (handler de error sin crash) | ✅ |
+| **API** | `cd services/api && npm test` | **67 tests / 13 suites**: política de transiciones, invariantes de `Task`/`TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload JWT), factory de eventos (`task.completed`), `EventPublisherFactory`, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guards JWT e interno, filtro global de errores, validación de entorno, proxy de reportes (éxito, error worker→503, fallo de red), pool de Postgres (handler de error sin crash), actividad del worker (`GET /activity`, eventos malformados ignorados) | ✅ |
 | **Worker** | `cd services/worker && .venv/bin/pytest -q` | **44 tests**: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (archivo JSON/CSV, seed desde API mockeada), rutas FastAPI y configuración, logging a INFO | ✅ |
-| **Web** | `cd services/web && npm test` | **15 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query y helpers de CSV | ✅ |
+| **Web** | `cd services/web && npm test` | **18 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query, helpers de CSV y de actividad (`eventLabel`/`formatActivityTime`) | ✅ |
 | **Compose** | `docker compose config -q` | Sintaxis y renderizado de la configuración completa | ✅ |
 | **Infra local** | `bash -n setup.sh && bash -n deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
 | **Terraform** | `terraform fmt -check -recursive` + `validate` por env | Módulos, variables, referencias y tipos (sin credenciales AWS) | ✅ |
