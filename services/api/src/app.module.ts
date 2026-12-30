@@ -1,6 +1,7 @@
 import { Module, ValidationPipe } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_PIPE } from '@nestjs/core';
+import { ActivityModule } from './activity/activity.module';
 import { AuthModule } from './auth/auth.module';
 import { HealthModule } from './health/health.module';
 import { ReportsModule } from './reports/reports.module';
@@ -24,6 +25,7 @@ import { TasksModule } from './tasks/tasks.module';
     TasksModule,
     ReportsModule,
     HealthModule,
+    ActivityModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: JwtAuthGuard },

@@ -95,12 +95,14 @@ Auth: `Authorization: Bearer <accessToken>` except where marked *public*.
 | GET | `/internal/tasks/snapshot` | header `x-internal-token` | — | 200 `{tasks: Task[]}` | 401 |
 | POST | `/reports` | Bearer | `{format:"json"\|"csv"}` | 200 report envelope (proxied to worker) | 400, 401, 503 `WORKER_UNAVAILABLE` |
 | GET | `/reports/latest` | Bearer | `?format=json\|csv` | 200 report envelope (proxied to worker) | 401, 503 `WORKER_UNAVAILABLE` |
+| GET | `/activity` | Bearer | — | 200 `{projection:{tasks:number}, events:ActivityEvent[]}` (newest first, up to 15) | 401 |
 
 - Users only see and mutate their own tasks (owner scoping in every query).
 - `POST /auth/register`: password min 8 chars, valid email, `name` 1..80 chars.
 - `POST /tasks`: `title` required 1..120 chars, `description` ≤ 1000, `priority` in enum.
 - `GET /tasks`: `page` ≥ 1, `limit` 1..100, filters by `status` and/or `priority`.
 - `GET /internal/tasks/snapshot`: returns all tasks (used by the worker seed).
+- `GET /activity`: reads the newest events from `EVENTS_STREAM` (`XREVRANGE`, malformed entries skipped) and the current `taskflow:projection` size so the web UI can show worker activity without shell access. `ActivityEvent` = `{eventId, type, occurredAt, taskId, title, status, priority}`.
 
 ### Error envelope (global exception filter)
 
