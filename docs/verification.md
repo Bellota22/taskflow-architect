@@ -278,7 +278,7 @@ Abre <http://localhost:8080> y recorre:
 ## 6. Tests y validaciones automáticas (sin contenedores)
 
 ```bash
-# API: 67 unit tests (jest) + build TypeScript
+# API: 68 unit tests (jest) + build TypeScript
 (cd services/api && npm ci && npm test && npm run build)
 
 # Worker: 45 tests (pytest, deterministas)

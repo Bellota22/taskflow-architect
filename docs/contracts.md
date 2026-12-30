@@ -98,6 +98,7 @@ Auth: `Authorization: Bearer <accessToken>` except where marked *public*.
 | GET | `/activity` | Bearer | — | 200 `{projection:{tasks:number}, events:ActivityEvent[]}` (newest first, up to 15) | 401 |
 
 - Users only see and mutate their own tasks (owner scoping in every query).
+- Protected endpoints verify that the token subject still exists: a valid token whose user was removed (for example after recreating the database volume) receives `401 UNAUTHORIZED`, and the web client clears its stored session and returns to login.
 - `POST /auth/register`: password min 8 chars, valid email, `name` 1..80 chars.
 - `POST /tasks`: `title` required 1..120 chars, `description` ≤ 1000, `priority` in enum.
 - `GET /tasks`: `page` ≥ 1, `limit` 1..100, filters by `status` and/or `priority`.
