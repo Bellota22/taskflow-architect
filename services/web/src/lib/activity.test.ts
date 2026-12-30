@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventLabel, formatActivityTime } from './activity';
+import { eventLabel, formatActivityTime, statusLabel } from './activity';
 
 describe('activity helpers', () => {
   it('maps known worker event types to Spanish labels', () => {
@@ -10,6 +10,14 @@ describe('activity helpers', () => {
 
   it('falls back to the raw type for unknown events', () => {
     expect(eventLabel('task.archived')).toBe('task.archived');
+  });
+
+  it('maps task statuses to Spanish labels', () => {
+    expect(statusLabel('pending')).toBe('Pendiente');
+    expect(statusLabel('in_progress')).toBe('En curso');
+    expect(statusLabel('completed')).toBe('Completada');
+    expect(statusLabel('cancelled')).toBe('Cancelada');
+    expect(statusLabel('weird')).toBe('weird');
   });
 
   it('formats ISO timestamps and tolerates empty or invalid input', () => {

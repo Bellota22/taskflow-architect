@@ -59,10 +59,13 @@ export function AuthView() {
   return (
     <main className="auth-layout">
       <section className="panel auth-panel" aria-labelledby="auth-title">
-        <h1 id="auth-title">TaskFlow</h1>
-        <p>Gestioná tus tareas y generá reportes de actividad.</p>
+        <div className="auth-brand">
+          <span className="brand-mark" aria-hidden="true">TF</span>
+          <h1 id="auth-title">TaskFlow</h1>
+        </div>
+        <p className="auth-subtitle">Gestioná tus tareas y generá reportes de actividad.</p>
 
-        <div className="tabs" aria-label="Acceso a la cuenta">
+        <div className="segmented" role="group" aria-label="Acceso a la cuenta">
           <button type="button" aria-pressed={mode === 'login'} onClick={() => changeMode('login')}>
             Ingresar
           </button>
@@ -110,11 +113,14 @@ export function AuthView() {
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               aria-invalid={Boolean(fieldErrors.password)}
             />
+            {mode === 'register' && !fieldErrors.password && (
+              <span className="hint">Mínimo 8 caracteres.</span>
+            )}
             {fieldErrors.password && <span className="field-error">{fieldErrors.password}</span>}
           </div>
 
           {serverError && <p className="error" role="alert">{serverError}</p>}
-          <button type="submit" className="primary" disabled={pending}>
+          <button type="submit" className="primary btn-block" disabled={pending}>
             {pending ? 'Procesando…' : mode === 'login' ? 'Ingresar' : 'Registrarme'}
           </button>
         </form>

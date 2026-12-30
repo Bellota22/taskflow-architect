@@ -9,23 +9,37 @@ export default function App() {
 
   if (!isAuthenticated) return <AuthView />;
 
+  const initial = (email ?? '?').trim().charAt(0).toUpperCase() || '?';
+
   return (
-    <>
+    <div className="app-shell">
       <header className="app-header">
-        <div>
-          <h1>TaskFlow</h1>
-          <p>Tareas y analítica en un solo lugar</p>
-        </div>
-        <div className="session">
-          <span>{email}</span>
-          <button type="button" onClick={logout}>Cerrar sesión</button>
+        <div className="header-inner">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden="true">TF</span>
+            <div className="brand-text">
+              <h1>TaskFlow</h1>
+              <p>Tareas, actividad y reportes en un solo lugar</p>
+            </div>
+          </div>
+          <div className="session">
+            <div className="user-chip" title={email ?? undefined}>
+              <span className="user-avatar" aria-hidden="true">{initial}</span>
+              <span className="user-email">{email}</span>
+            </div>
+            <button type="button" className="ghost" onClick={logout}>Salir</button>
+          </div>
         </div>
       </header>
       <main className="app-content">
-        <TasksView />
-        <ReportPanel />
-        <ActivityPanel />
+        <div className="app-primary">
+          <TasksView />
+        </div>
+        <div className="app-sidebar">
+          <ReportPanel />
+          <ActivityPanel />
+        </div>
       </main>
-    </>
+    </div>
   );
 }
