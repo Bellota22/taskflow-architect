@@ -19,8 +19,9 @@ class NotificationChannel(Protocol):
 class LogNotificationChannel:
     async def notify(self, task: TaskSnapshot) -> None:
         logger.info(
-            "task completed notification",
-            extra={"task_id": task.id, "user_id": task.user_id},
+            "task completed notification: task_id=%s user_id=%s",
+            task.id,
+            task.user_id,
         )
 
 

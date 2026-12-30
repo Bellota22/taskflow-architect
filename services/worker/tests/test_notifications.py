@@ -26,6 +26,15 @@ def test_channel_factory_rejects_missing_webhook_and_unknown_channel():
         create_notification_channel("email")
 
 
+def test_log_channel_logs_task_and_user_ids(caplog):
+    async def scenario():
+        with caplog.at_level(logging.INFO, logger="app.notifications"):
+            await LogNotificationChannel().notify(make_task(task_id="task-42", user_id="user-7"))
+
+    asyncio.run(scenario())
+    assert "task completed notification: task_id=task-42 user_id=user-7" in caplog.text
+
+
 def test_webhook_posts_completed_task_payload():
     requests = []
 
