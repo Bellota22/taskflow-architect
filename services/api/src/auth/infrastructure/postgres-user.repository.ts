@@ -13,9 +13,17 @@ interface UserRow extends QueryResultRow {
   created_at: Date;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class PostgresUserRepository implements UserRepository {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  async findById(id: string): Promise<User | null> {
+    if (!UUID_PATTERN.test(id)) return null;
+    const result = await this.pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]);
+    return result.rows[0] ? this.toUser(result.rows[0]) : null;
+  }
 
   async findByEmail(email: string): Promise<User | null> {
     const result = await this.pool.query<UserRow>('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);

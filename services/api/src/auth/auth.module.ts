@@ -27,6 +27,6 @@ import { AuthController } from './presentation/auth.controller';
     { provide: USER_REPOSITORY, useClass: PostgresUserRepository },
     { provide: PASSWORD_HASHER, useClass: BcryptPasswordHasher },
   ],
-  exports: [AuthService],
+  exports: [AuthService, USER_REPOSITORY],
 })
 export class AuthModule {}
