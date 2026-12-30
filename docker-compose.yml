@@ -93,6 +93,23 @@ services:
     networks:
       - taskflow
 
+  # Optional demo receiver for NOTIFY_CHANNEL=webhook:
+  #   docker compose --profile webhook up -d webhook-sink
+  # with NOTIFY_CHANNEL=webhook and NOTIFY_WEBHOOK_URL=http://webhook-sink:5678/hook
+  webhook-sink:
+    image: python:3.12-slim
+    profiles: ["webhook"]
+    command: ["python", "-u", "/app/webhook-sink.py"]
+    environment:
+      WEBHOOK_PORT: "${WEBHOOK_PORT:-5678}"
+    ports:
+      - "${WEBHOOK_PORT:-5678}:${WEBHOOK_PORT:-5678}"
+    volumes:
+      - ./scripts/webhook-sink.py:/app/webhook-sink.py:ro
+    networks:
+      - taskflow
+    restart: unless-stopped
+
   web:
     build: ./services/web
     ports:
