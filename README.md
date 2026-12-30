@@ -1,160 +1,199 @@
-# TaskFlow Architect
+<div align="center">
 
-Sistema de gestión de tareas y analítica, distribuido en tres servicios y listo para
-levantarse con **un solo comando** (`docker compose up --build`). Reto técnico para
-**Desarrollador/a Full Stack — LimaSoft**.
+# 🗂️ TaskFlow Architect
 
-| Servicio | Tecnología | Responsabilidad |
-| --- | --- | --- |
-| **API** (`services/api`) | TypeScript · NestJS 11 | Autenticación JWT, CRUD de tareas con reglas de dominio, publicación de eventos |
-| **Worker** (`services/worker`) | Python 3.12 · FastAPI | Consume eventos de Redis Streams, mantiene proyección, genera reportes JSON/CSV y notificaciones |
-| **Web** (`services/web`) | React 19 · Vite · TanStack Query | Cliente minimalista: sesión, tareas, transiciones y reporte |
-| **Infra local** | Docker Compose · Nginx | PostgreSQL 16, Redis 7, Nginx unprivileged, proxy inverso `/api/` |
-| **Operación Linux** | Bash · systemd · logrotate · Nginx | `setup.sh` y `deploy.sh` para VPS y despliegue ECR/ECS |
-| **AWS (teórico)** | Terraform 1.x | ECS Fargate, RDS, ElastiCache, S3, Secrets Manager, CloudWatch, IAM mínimo privilegio |
+### Sistema distribuido de gestión de tareas, analítica en tiempo real y reportes
 
-> **Estado de verificación** (transparencia para la entrevista): este repo se construyó en un
-> entorno sin el plugin `docker compose` ni `nginx` instalados. Por eso se validó con
-> tests unitarios (API 63, worker 41, web 15), builds de los tres servicios, YAML de
-> Compose + asserts semánticos, `bash -n` + `shellcheck` de los scripts, y
-> `terraform fmt`/`init -backend=false`/`validate` de los dos ambientes. `docker compose up --build`
-> ejecutado en una máquina con Docker Desktop / plugin Compose es el siguiente check pendiente
-> y está documentado abajo.
+[![NestJS](https://img.shields.io/badge/API-NestJS%2011-E0234E?logo=nestjs&logoColor=white)](services/api)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](services/api)
+[![Python](https://img.shields.io/badge/Worker-Python%203.12%20·%20FastAPI-3776AB?logo=python&logoColor=white)](services/worker)
+[![React](https://img.shields.io/badge/Web-React%2019%20·%20TanStack%20Query-61DAFB?logo=react&logoColor=black)](services/web)
+[![Docker](https://img.shields.io/badge/Docker%20Compose-1%20comando-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
+[![Terraform](https://img.shields.io/badge/AWS-Terraform%20%2B%20secretos-7B42BC?logo=terraform&logoColor=white)](terraform)
+[![Tests](https://img.shields.io/badge/tests-124%20unitarios%20(API%2065%20·%20worker%2044%20·%20web%2015)-2ea44f)](#-testing-y-verificación)
+[![Estado](https://img.shields.io/badge/verificado-docker%20compose%20up%20--build%20%E2%9C%93-2ea44f)](#-verificación-paso-a-paso)
+
+**Reto técnico — Desarrollador/a Full Stack · LimaSoft**
+
+</div>
+
+![TaskFlow UI](docs/screenshots/dashboard.png)
+
+> 🧭 **Tres servicios que se hablan entre sí** (API NestJS + worker Python + frontend React),
+> base PostgreSQL real en contenedor con volumen persistente, eventos por **Redis Streams**,
+> reportes JSON/CSV, scripts Linux con Nginx, infraestructura AWS como código y
+> **un solo comando para levantar todo**: `docker compose up --build`.
 
 ---
 
-## 1. Cómo levantar el proyecto
+## 📑 Tabla de contenidos
 
-Requisitos: Docker con el plugin Compose (`docker compose version`).
+- [🚀 Quick start (60 segundos)](#-quick-start-60-segundos)
+- [🎯 Qué evalúa este repo y cómo lo resuelve](#-qué-evalúa-este-repo-y-cómo-lo-resuelve)
+- [🏗️ Arquitectura](#️-arquitectura)
+- [🧩 Patrones de diseño y SOLID](#-patrones-de-diseño-y-solid)
+- [🔌 Contrato de API y eventos](#-contrato-de-api-y-eventos)
+- [🗄️ ¿Dónde viven los datos? (PostgreSQL real + volúmenes)](#️-dónde-viven-los-datos-postgresql-real--volúmenes)
+- [🐳 Docker, Linux y Nginx](#-docker-linux-y-nginx)
+- [☁️ AWS (teórico) — Terraform, secretos e IAM mínimo privilegio](#️-aws-teórico--terraform-secretos-e-iam-mínimo-privilegio)
+- [🧪 Testing y verificación](#-testing-y-verificación)
+- [✅ Verificación paso a paso](#-verificación-paso-a-paso)
+- [🩺 Troubleshooting](#-troubleshooting)
+- [💡 Decisiones, trade-offs y qué mejoraría con una semana más](#-decisiones-trade-offs-y-qué-mejoraría-con-una-semana-más)
+- [📁 Estructura del repositorio](#-estructura-del-repositorio)
+
+---
+
+## 🚀 Quick start (60 segundos)
+
+**Requisitos:** Docker Engine + plugin Compose v2 (`docker compose version`).
+En Ubuntu: `sudo apt install docker.io docker-compose-v2`.
 
 ```bash
 git clone <url-del-repo> taskflow-architect
 cd taskflow-architect
-cp env.example .env        # opcional: sin .env el compose usa defaults locales
+
+# Opcional: personalizar variables (sin .env usa defaults seguros de desarrollo)
+cp env.example .env
+
 docker compose up --build
 ```
 
-- Frontend: <http://localhost:8080>
-- API health: <http://localhost:3000/api/v1/health>
-- Worker health (solo red interna): `docker compose exec worker python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8000/health').read().decode())"`
+| URL | Qué es |
+| --- | --- |
+| **<http://localhost:8080>** | Frontend React (Nginx + proxy inverso `/api/`) |
+| <http://localhost:3000/api/v1/health> | Healthcheck de la API (`{"status":"ok","db":"up","redis":"up"}`) |
+| <http://localhost:3000/api/v1> | Base de la API REST |
+| Worker `:8000` | Red interna únicamente (healthcheck `GET /health`) |
 
-Todo arranca ordenado por `healthcheck` + `depends_on: condition: service_healthy`
-(Postgres y Redis → API → worker y web). Los servicios corren con usuario no root y los
-datos quedan en los volúmenes `pg_data`, `redis_data` y `reports_data`.
+Al levantar, la API aplica la migración SQL automáticamente y los 5 contenedores
+quedan `healthy` en ~20 s (`db`, `redis`, `api`, `worker`, `web`). No hay que instalar
+Node ni Python en la máquina: todo corre en contenedores.
 
-### Probar el flujo en 30 segundos
-
-```bash
-BASE=http://localhost:3000/api/v1
-
-# 1) Registrar usuaria/o y guardar el token
-TOKEN=$(curl -s -X POST $BASE/auth/register \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"demo@taskflow.dev","password":"password123","name":"Demo"}' >/dev/null; \
-  curl -s -X POST $BASE/auth/login -H 'Content-Type: application/json' \
-  -d '{"email":"demo@taskflow.dev","password":"password123"}' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
-echo "token: ${TOKEN:0:20}..."
-
-# 2) Crear una tarea
-TASK=$(curl -s -X POST $BASE/tasks -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"title":"Escribir el README","priority":"high"}')
-ID=$(echo "$TASK" | sed -E 's/.*"id":"([^"]+)".*/\1/')
-
-# 3) Pasarla a in_progress y luego a completed
-curl -s -X PATCH $BASE/tasks/$ID/status -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"status":"in_progress"}' >/dev/null
-curl -s -X PATCH $BASE/tasks/$ID/status -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"status":"completed"}' >/dev/null
-
-# 4) Pedir el reporte (JSON o CSV)
-curl -s -X POST $BASE/reports -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: application/json' -d '{"format":"json"}'
-```
-
-Notificación simulada (canal `log`, default):
-`docker compose logs worker | grep notification`.
-
-Apagar y borrar datos: `docker compose down -v`.
-
-### Tests y checks por servicio (sin contenedores)
-
-```bash
-# API — 63 unit tests (jest) + build TypeScript
-(cd services/api && npm ci && npm test && npm run build)
-
-# Worker — 41 tests (pytest, deterministas, sin Redis real)
-(cd services/worker && uv venv --python 3.12 .venv \
-  && uv pip install --python .venv/bin/python -r requirements-dev.txt \
-  && .venv/bin/pytest -q)
-
-# Web — 15 tests (vitest) + typecheck + build de producción
-(cd services/web && npm ci && npm test && npm run typecheck && npm run build)
-
-# Infra local — sintaxis de scripts y YAML
-bash -n setup.sh && bash -n deploy.sh
-shellcheck setup.sh deploy.sh
-python3 -c "import yaml; yaml.safe_load(open('docker-compose.yml'))"
-
-# AWS — formato y validación (no se aplica contra ninguna cuenta)
-(cd terraform/envs/dev  && terraform init -backend=false && terraform validate && terraform fmt -check -recursive ../..)
-(cd terraform/envs/prod && terraform init -backend=false && terraform validate)
-```
+**Flujo de prueba en 30 segundos** (sin `curl`): abrí <http://localhost:8080>,
+creá una cuenta, agregá una tarea, cambiala a *En curso → Completada* y pulsá
+**Generar reporte**. El detalle con `curl` y qué mirar está en
+[`docs/verification.md`](docs/verification.md).
 
 ---
 
-## 2. Arquitectura
+## 🎯 Qué evalúa este repo y cómo lo resuelve
 
-Diagramas detallados (C4, secuencias de crear/completar/reporte, máquina de estados,
-ERD y mapa de patrones) en [`docs/architecture.md`](docs/architecture.md). La propuesta
-AWS está en [`docs/aws-architecture.md`](docs/aws-architecture.md).
+| Criterio del reto | Dónde y cómo se resuelve |
+| --- | --- |
+| **3 servicios que se comunican** | API NestJS ↔ PostgreSQL y Redis Streams; worker Python consume eventos y proyecta métricas; frontend React consume solo la API. Dos canales a propósito: **eventos asíncronos** (Redis Streams) y **HTTP sincrónico** (reportes). |
+| **CRUD + JWT (Servicio A)** | `POST /auth/register`, `POST /auth/login` con bcrypt + JWT; CRUD de tareas con ownership, filtros, paginación y transiciones de estado validadas por una política de dominio (transición inválida → `409 INVALID_TRANSITION`). |
+| **SOLID + ≥2 patrones con propósito** | Repository, Dependency Injection, Strategy (event publisher y notificación), Factory (entidades/eventos), Policy de dominio y Consumer group con proyección (CQRS ligero). Justificación y alternativas descartadas en los [ADR](docs/adr/). |
+| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 124 tests unitarios, commits atómicos por unidad de trabajo. |
+| **Worker Python (Servicio B)** | Consume `taskflow:events` con consumer group + `XACK`, mantiene la proyección `taskflow:projection`, genera reportes JSON/CSV con métricas (pendientes vs. completadas, tasa de finalización, tiempo promedio de resolución) y simula notificación (`log` o `webhook`). |
+| **Frontend minimalista (Servicio C)** | React 19 + TanStack Query: login/registro, lista con filtro y paginación, crear/editar/eliminar, solo transiciones válidas, panel de reporte con descarga CSV, estados de carga/error/vacío y manejo de 401. |
+| **Un solo comando** | `docker compose up --build` con healthchecks y `depends_on: service_healthy`; nada de dependencias locales. |
+| **Linux demostrable** | [`setup.sh`](setup.sh) (usuarios, permisos, Nginx, logrotate, systemd, `--dry-run`) y [`deploy.sh`](deploy.sh) (ECR + ECS con rollback documentado), explicados en [`docs/linux.md`](docs/linux.md). |
+| **AWS teórico + IaC + secretos** | [`terraform/`](terraform/) con módulos (`network`, `ecr`, `rds`, `elasticache`, `s3`, `iam`, `ecs`, `observability`, `secret-management`) y `envs/dev` + `envs/prod`; Secrets Manager + `random_password`; IAM mínimo privilegio; diagramas y costos en [`docs/aws-architecture.md`](docs/aws-architecture.md). |
+| **Documentación / presentación** | Este README, [`docs/architecture.md`](docs/architecture.md) (C4, secuencias, máquina de estados, ERD), [`docs/contracts.md`](docs/contracts.md), [`docs/verification.md`](docs/verification.md), [`docs/adr/`](docs/adr/) y [`docs/linux.md`](docs/linux.md). |
+
+---
+
+## 🏗️ Arquitectura
+
+Diagramas detallados (C4, secuencias de crear/completar/reporte, estados, ERD y mapa de
+patrones) en [`docs/architecture.md`](docs/architecture.md). La propuesta AWS en
+[`docs/aws-architecture.md`](docs/aws-architecture.md).
 
 ```mermaid
 flowchart LR
-  user["Persona usuaria<br/>(navegador)"]
+  user["👤 Persona usuaria<br/>(navegador)"]
 
-  subgraph host["Docker Compose host"]
+  subgraph host["🐳 Docker Compose host"]
     web["<b>web</b> · Nginx unprivileged :8080<br/>React SPA + proxy /api"]
     api["<b>api</b> · NestJS :3000<br/>JWT · CRUD · SOLID"]
     worker["<b>worker</b> · FastAPI :8000<br/>consumer + reportes"]
-    db[("PostgreSQL 16<br/>users · tasks")]
-    redis[("Redis 7<br/>Stream taskflow:events<br/>Hash taskflow:projection")]
+    db[("PostgreSQL 16<br/>users · tasks<br/>volumen pg_data")]
+    redis[("Redis 7 (AOF)<br/>Stream taskflow:events<br/>Hash taskflow:projection<br/>volumen redis_data")]
     reports[/"reports_data<br/>(S3 en AWS)"/]
   end
 
   user -->|":8080"| web
   web -->|"/api/v1/*"| api
-  api -->|"SQL"| db
+  api -->|"SQL (pg pool)"| db
   api -->|"XADD eventos (best-effort)"| redis
   api -->|"HTTP: POST /reports · GET /reports/summary"| worker
-  worker -->|"XREADGROUP / XACK + proyección"| redis
+  worker -->|"XREADGROUP + XACK"| redis
   worker -->|"snapshot interno (seed)"| api
   worker -->|"JSON / CSV"| reports
-  worker -.->|"log | webhook"| notify["Notificación"]
+  worker -.->|"Strategy: log | webhook"| notify["🔔 Notificación"]
 ```
 
 **Por qué esta división**
 
-- **API NestJS**: dueña del estado transaccional y de las reglas (propiedad de tareas,
-  transiciones válidas, eventos). NestJS aporta inyección de dependencias y módulos que
-  hacen visible la arquitectura.
-- **Worker Python**: la analítica es otro dominio y otro ritmo. Consume un *Redis Stream*
+- **API NestJS**: dueña del estado transaccional y de las reglas (ownership, transiciones
+  válidas, publicación de eventos). NestJS aporta un contenedor de inyección de
+  dependencias que hace visible la arquitectura.
+- **Worker Python**: la analítica es otro dominio y otro ritmo. Consume un Redis Stream
   con consumer group (at-least-once + `XACK`) y mantiene una proyección de lectura
-  (CQRS ligero). Un pico analítico no frena las escrituras.
-- **Web React**: solo consume la API. Nginx sirve el bundle y proxea `/api/` al mismo
-  origen, así no hay CORS ni URL interna expuesta.
+  (CQRS ligero): un pico analítico no frena las escrituras.
+- **Web React**: solo consume la API. Nginx sirve el bundle y proxea `/api/` en el mismo
+  origen, sin CORS ni URLs internas expuestas. Re-resuelve el upstream con el DNS de
+  Docker (127.0.0.11) para sobrevivir a recreaciones del contenedor `api` sin dar 502.
 - **Dos canales de comunicación a propósito**: eventos asincrónicos (Redis Streams) para
   analítica/notificaciones y HTTP sincrónico para el reporte que la persona espera en
-  pantalla. El detalle de por qué está en [`docs/adr/0002-eventos-redis-streams.md`](docs/adr/0002-eventos-redis-streams.md).
+  pantalla (ver [`ADR-0002`](docs/adr/0002-eventos-redis-streams.md)).
 
 ### Servicios en detalle
 
 | Servicio | Estructura | Puntos clave |
 | --- | --- | --- |
-| **api** | `src/{auth,tasks,reports,health,shared}`; cada feature en `domain/application/infrastructure/presentation` | `pg` + migración SQL idempotente al boot (tabla `schema_migrations`); eventos por `XADD ... MAXLEN ~ 10000`; proxy de reportes con timeout y `503 WORKER_UNAVAILABLE`; guard JWT global con `@Public()` y guard de token interno para `/internal/*` |
-| **worker** | `app/{config,domain,metrics,projection,notifications,consumer,reports,main}.py` | Consumer group + handlers por tipo de evento + `XACK` solo tras procesar; métricas puras; CSV `metric,value`; persiste `<reportId>.json/.csv` en `REPORTS_DIR`; seed desde `GET /api/v1/internal/tasks/snapshot` si la proyección está vacía; estrategia `log` \| `webhook`; reconexión con backoff |
+| **api** | `src/{auth,tasks,reports,health,shared}`; cada feature en `domain/application/infrastructure/presentation` | `pg` con pool y handler de errores (sobrevive a reinicios de Postgres) + migración SQL idempotente al boot (tabla `schema_migrations`); `XADD ... MAXLEN ~ 10000`; proxy de reportes con timeout y `503 WORKER_UNAVAILABLE`; guard JWT global con `@Public()` y guard interno para `/internal/*`; validación de entorno fail-fast |
+| **worker** | `app/{config,domain,metrics,projection,notifications,consumer,reports,main}.py` | Consumer group + handlers por tipo de evento + `XACK` solo tras procesar; métricas puras; CSV `metric,value`; persiste `<reportId>.json/.csv` en `REPORTS_DIR`; seed desde `GET /api/v1/internal/tasks/snapshot` si la proyección está vacía; estrategia `log` \| `webhook`; reconexión con backoff y logging de aplicación a INFO |
 | **web** | `src/{lib,hooks,state,views}` | `api-client` normaliza errores del contrato a `ApiError` y emite `auth-expired` en 401; TanStack Query con `queryKey ['tasks', filtros]` e invalidación tras mutaciones; botones de estado limitados por `task-transitions.ts`; reporte bajo demanda + descarga CSV vía Blob |
 
-### Contrato de API (resumen)
+---
+
+## 🧩 Patrones de diseño y SOLID
+
+Cada patrón resuelve un problema concreto y se prueba de forma aislada. Razonamiento
+completo con alternativas descartadas en los ADR
+[`0001`](docs/adr/0001-api-nestjs-solid.md) · [`0002`](docs/adr/0002-eventos-redis-streams.md) ·
+[`0003`](docs/adr/0003-worker-python-reportes.md) · [`0004`](docs/adr/0004-frontend-react-tanstack.md) ·
+[`0005`](docs/adr/0005-compose-linux-nginx.md) · [`0006`](docs/adr/0006-aws-terraform.md).
+
+| Patrón | Para qué sirve aquí | Dónde vive | Cómo se prueba |
+| --- | --- | --- | --- |
+| **Repository** | Aislar el dominio del motor de datos; cambiar Postgres por memoria en tests sin tocar casos de uso | `tasks/domain/task.repository.ts`, `infrastructure/postgres-task.repository.ts`, `in-memory-task.repository.ts`; igual en `auth/domain/user.repository.ts` | Casos de uso con repositorios en memoria; la política y la entidad no conocen SQL |
+| **Dependency Injection** | Invertir dependencias: los casos de uso reciben puertos por constructor; Nest provee adaptadores | `app.module.ts`, `tasks.module.ts`, `auth.module.ts`; tokens `TASK_REPOSITORY`, `USER_REPOSITORY`, `EVENT_PUBLISHER`, `PASSWORD_HASHER`, `CLOCK` | `Test.createTestingModule` y dobles; ningún `new` de infraestructura en la capa de aplicación |
+| **Strategy** | Canal de eventos intercambiable (`redis` / `http` / `memory`), notificaciones (`log` / `webhook`) y hashing (`bcrypt`) | `shared/events/{redis-stream,http,in-memory}-event.publisher.ts`, `worker/app/notifications.py`, `auth/infrastructure/bcrypt-password.hasher.ts` | `redis-stream-event.publisher.spec.ts`, `test_notifications.py` |
+| **Factory** | Construir eventos y entidades válidas en un único lugar; elegir estrategia según configuración | `TaskFactory`, `TaskEventFactory`, `EventPublisherFactory` | `task.factory.spec.ts`, `event-publisher.factory.spec.ts` |
+| **Política de dominio** | Encapsular la máquina de transiciones fuera del controller | `tasks/domain/task-status-transition.policy.ts` | `task-status-transition.policy.spec.ts` (cada transición válida e inválida) |
+| **Consumer group / proyección (CQRS ligero)** | Leer métricas sin consultar la base transaccional; reintentos con upsert idempotente | `worker/app/consumer.py`, `projection.py` | `test_consumer.py`, `test_projection.py` |
+| **Best-effort publisher (decorador)** | Que una caída de Redis no pierda la operación del usuario | `shared/events/best-effort-event.publisher.ts` | Spec de publicador caído |
+
+**Principios SOLID aplicados**
+
+- **S** — cada clase tiene una razón para cambiar: controller valida/transporta, caso de
+  uso orquesta, repositorio persiste, política decide transiciones, filtro formatea errores.
+- **O** — sumar un canal de notificación o publisher es agregar una implementación y una
+  rama en la factory; no se editan los casos de uso.
+- **L** — las implementaciones de `EventPublisher`, `TaskRepository` y `NotificationChannel`
+  cumplen el mismo contrato.
+- **I** — puertos pequeños y enfocados: `TaskRepository` no conoce usuarios,
+  `NotificationChannel` solo envía.
+- **D** — la capa de aplicación depende de interfaces del dominio; Nest inyecta adaptadores.
+  En el worker, `ProjectionStore` y `NotificationChannel` son *protocolos* con
+  implementaciones Redis/memoria y log/webhook.
+
+**Buenas prácticas transversales**
+
+- Configuración validada al boot (fail-fast con mensaje legible) y **cero credenciales en
+  el código**: todo llega por variables de entorno (`env.example` documenta cada una).
+- DTOs con `class-validator` (`whitelist`, `transform`, `forbidNonWhitelisted`), `:id` con
+  `ParseUUIDPipe`, jerarquía de errores de dominio → filtro global → envelope estable sin
+  filtrar stacks en 500.
+- Docker multi-stage, usuario no-root (`node` / `app` / nginx-unprivileged), healthchecks
+  reales, volúmenes nombrados, red dedicada y sin secretos horneados en imágenes.
+
+---
+
+## 🔌 Contrato de API y eventos
 
 Base `/api/v1`; detalle completo en [`docs/contracts.md`](docs/contracts.md).
 
@@ -162,229 +201,303 @@ Base `/api/v1`; detalle completo en [`docs/contracts.md`](docs/contracts.md).
 | --- | --- | --- | --- |
 | GET | `/health` | pública | `{status, db, redis}` |
 | POST | `/auth/register` · `/auth/login` | pública | usuario / `{accessToken, tokenType, expiresIn}` |
-| POST · GET | `/tasks` | Bearer | crear tarea / `{data, meta:{total,page,limit}}` con filtros `status`, `priority` |
+| POST · GET | `/tasks` | Bearer | crear / `{data, meta:{total,page,limit}}` con filtros `status`, `priority` |
 | GET · PATCH · DELETE | `/tasks/:id` | Bearer | detalle / editar / `204` |
 | PATCH | `/tasks/:id/status` | Bearer | transición validada: `pending→in_progress→completed`, `→cancelled`; otra → `409 INVALID_TRANSITION` |
 | GET | `/internal/tasks/snapshot` | `x-internal-token` | `{tasks}` para el seed del worker |
 | POST · GET | `/reports` · `/reports/latest?format=` | Bearer | envelope `{reportId, generatedAt, format, metrics, content?}` |
 
-Errores siempre con el mismo envelope:
-`{statusCode, code, message, details, path, timestamp}` con códigos estables
-(`VALIDATION_ERROR`, `UNAUTHORIZED`, `NOT_FOUND`, `EMAIL_TAKEN`, `INVALID_TRANSITION`,
-`CONFLICT`, `WORKER_UNAVAILABLE`, `INTERNAL_ERROR`).
+**Máquina de estados:** `pending → in_progress | cancelled`; `in_progress → completed | cancelled`;
+`completed` y `cancelled` son terminales.
 
-Eventos (campo `event` JSON en el stream `taskflow:events`): `task.created`, `task.updated`,
-`task.status_changed`, `task.completed`, `task.deleted` con `eventId`, `occurredAt` y payload
-`{taskId, title, status, priority, createdAt, completedAt, userId}`.
+**Errores** siempre con el mismo envelope:
+`{statusCode, code, message, details?, path, timestamp}` con códigos estables
+(`VALIDATION_ERROR`, `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `CONFLICT`,
+`INVALID_TRANSITION`, `EMAIL_TAKEN`, `WORKER_UNAVAILABLE`, `INTERNAL_ERROR`).
+
+**Eventos** (campo `event` JSON en el stream `taskflow:events`, `XADD MAXLEN ~ 10000`):
+`task.created`, `task.updated`, `task.status_changed`, `task.completed`, `task.deleted`
+con `{eventId, occurredAt, payload:{taskId, title, status, priority, createdAt, completedAt, userId}}`.
+`task.completed` se emite al pasar a `completed`; cualquier otro cambio de estado emite
+`task.status_changed`.
+
+**Métricas del reporte:** `totalTasks`, `pending`, `inProgress`, `completed`, `cancelled`,
+`completionRate` (completed/total), `averageResolutionMinutes` y `averageResolutionHours`
+(media de `completedAt - createdAt` sobre completadas, `null` si no hay), `byPriority{low,medium,high}`;
+redondeo a 2 decimales. En CSV, `content` con formato `metric,value`.
 
 ---
 
-## 3. Patrones de diseño y SOLID (con propósito, no por obligación)
+## 🗄️ ¿Dónde viven los datos? (PostgreSQL real + volúmenes)
 
-Cada patrón resuelve un problema concreto del sistema y se prueba de forma aislada. El
-razonamiento completo, con alternativas descartadas, está en los ADR
-[`0001`](docs/adr/0001-api-nestjs-solid.md), [`0002`](docs/adr/0002-eventos-redis-streams.md),
-[`0003`](docs/adr/0003-worker-python-reportes.md), [`0004`](docs/adr/0004-frontend-react-tanstack.md),
-[`0005`](docs/adr/0005-compose-linux-nginx.md) y [`0006`](docs/adr/0006-aws-terraform.md).
+**No se usa una base en memoria.** El stack levanta **PostgreSQL 16 real** y **Redis 7
+real** como contenedores, cada uno con su **volumen nombrado de Docker**:
 
-| Patrón | Para qué sirve aquí | Dónde vive | Cómo se prueba |
+| Dato | Contenedor | Volumen Docker | Persistencia |
 | --- | --- | --- | --- |
-| **Repository** | Aislar el dominio del motor de datos; cambiar Postgres por memoria en tests sin tocar casos de uso | `tasks/domain/task.repository.ts` (puerto), `infrastructure/postgres-task.repository.ts`, `in-memory-task.repository.ts`; igual en `auth/domain/user.repository.ts` | Casos de uso con repositorios en memoria; la política y la entidad no conocen SQL |
-| **Dependency Injection** | Invertir dependencias: los casos de uso reciben puertos por constructor; Nest provee adaptadores según entorno | `app.module.ts`, `tasks/tasks.module.ts`, `auth/auth.module.ts`, tokens `TASK_REPOSITORY`, `USER_REPOSITORY`, `EVENT_PUBLISHER`, `PASSWORD_HASHER`, `CLOCK` | `Test.createTestingModule` y dobles; ningún `new` de infraestructura dentro de la capa de aplicación |
-| **Strategy** | Canal de eventos intercambiable (`redis` / `http` / `memory`) y notificaciones (`log` / `webhook`) y hashing (`bcrypt`) | `shared/events/{redis-stream,http,in-memory}-event.publisher.ts`, `worker/app/notifications.py`, `auth/infrastructure/bcrypt-password.hasher.ts` | `redis-stream-event.publisher.spec.ts`, `test_notifications.py` (factory + webhook mockeado) |
-| **Factory** | Construir eventos y entidades válidas en un único lugar; elegir la estrategia según configuración | `TaskFactory` y `TaskEventFactory` (`tasks/domain/task.factory.ts`, `shared/events/event-publisher.ts`), `EventPublisherFactory` | `task.factory.spec.ts`, `event-publisher.factory.spec.ts`, `test_notifications.py` |
-| **Política de dominio** | Encapsular la máquina de transiciones fuera del controller | `tasks/domain/task-status-transition.policy.ts` (`TaskStatusTransitionPolicy`) | `task-status-transition.policy.spec.ts` (cada transición válida e inválida) |
-| **Consumer group / proyección (CQRS ligero)** | Leer métricas sin consultar la base transaccional; tolerar reintentos con upsert idempotente | `worker/app/consumer.py`, `projection.py` | `test_consumer.py`, `test_projection.py` |
-| **Best-effort publisher (decorador)** | Que una caída de Redis no pierda la operación del usuario | `shared/events/best-effort-event.publisher.ts` | Spec de publicador caído: la operación igual devuelve resultado |
+| Usuarios, tareas y migraciones (`schema_migrations`) | `db` (`postgres:16-alpine`) | `pg_data` → `/var/lib/postgresql/data` | ✅ sobrevive `restart`, `down`, rebuilds |
+| Stream `taskflow:events` + proyección `taskflow:projection` | `redis` (`redis:7-alpine`, AOF `--appendonly yes`) | `redis_data` → `/data` | ✅ |
+| Reportes JSON/CSV generados | `worker` | `reports_data` → `/app/reports` | ✅ |
 
-**Principios SOLID aplicados**
+- `docker compose down` (sin `-v`) **conserva** los datos; `docker compose down -v` los **borra**.
+- La API aplica la migración `001_create_users_and_tasks` de forma idempotente al arrancar.
+- No es Docker Swarm ni Kubernetes: es **Docker Compose** (red bridge dedicada `taskflow`,
+  servicios con healthcheck y `depends_on: service_healthy`). Swarm quedó fuera de alcance
+  por ser un único host; la propuesta multi-nodo/HA está en Terraform (ECS Fargate + RDS
+  Multi-AZ + ElastiCache, ver más abajo).
 
-- **S** — cada clase tiene una razón para cambiar: el controller valida/transporta, el caso
-  de uso orquesta, el repositorio persiste, la política decide transiciones, el filtro
-  formatea errores.
-- **O** — para sumar un canal de notificación o un publisher se agrega una implementación
-  nueva y una rama en la factory; no se editan los casos de uso.
-- **L** — las implementaciones de `EventPublisher`, `TaskRepository`, `NotificationChannel`
-  cumplen el mismo contrato y las que no pueden hacerlo (p. ej. `HttpEventPublisher` lee
-  `WORKER_URL`) fallan de forma explícita y logueada.
-- **I** — puertos pequeños y enfocados: `TaskRepository` no conoce usuarios; `UserRepository`
-  no conoce tareas; `NotificationChannel` solo envía.
-- **D** — la capa de aplicación depende de interfaces declaradas en el dominio; Nest
-  inyecta los adaptadores por token. En el worker, `ProjectionStore` y `NotificationChannel`
-  son *protocolos* con implementaciones Redis/memoria y log/webhook.
+Inspeccionar la base:
 
-**Buenas prácticas**
-
-- **Configuración validada al boot**: la API falla rápido con un mensaje legible si falta
-  `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET`, `INTERNAL_TOKEN` o si `EVENT_PUBLISHER` no es un
-  valor permitido (`shared/config/env.validation.ts`); el worker valida su entorno en
-  `config.py`. **Cero credenciales en el código**: todo llega por variables de entorno.
-- **Validación de datos**: DTOs con `class-validator`, `ValidationPipe` global con
-  `whitelist`, `transform` y `forbidNonWhitelisted`. Los `:id` se validan con `ParseUUIDPipe`.
-- **Manejo de errores**: jerarquía de errores de dominio → filtro global → envelope
-  estable; los 500 no filtran stack; `404` para tareas ajenas/inexistentes (ownership en
-  cada query).
-- **Docker**: multi-stage, usuario no root (`node`/`app`/nginx-unprivileged), healthchecks
-  reales, volúmenes nombrados, red dedicada, sin secretos horneados en la imagen.
-- **Git**: unidades de trabajo atómicas con Conventional Commits (ver `git log --oneline`).
+```bash
+docker compose exec db psql -U taskflow -d taskflow -c '\dt'
+docker compose exec db psql -U taskflow -d taskflow -c 'select count(*) from tasks;'
+docker compose exec redis redis-cli XLEN taskflow:events
+```
 
 ---
 
-## 4. Docker, Linux y Nginx
+## 🐳 Docker, Linux y Nginx
 
-**Docker Compose** (`docker-compose.yml`): `db` (postgres:16-alpine), `redis` (redis:7-alpine
-con AOF), `api`, `worker` y `web`. Los defaults (`${VAR:-default}`) permiten arrancar sin
-`.env`; `env.example` documenta cada variable. `env_file` no es obligatorio a propósito.
-Solo se publican `:3000` (API) y `:8080` (web); base de datos, Redis y worker quedan solo
-en la red interna `taskflow`.
+**Compose** (`docker-compose.yml`): 5 servicios en la red `taskflow`:
+
+| Servicio | Imagen / build | Puerto host | Healthcheck |
+| --- | --- | --- | --- |
+| `db` | `postgres:16-alpine` | interno 5432 | `pg_isready` |
+| `redis` | `redis:7-alpine` (AOF) | interno 6379 | `redis-cli ping` |
+| `api` | `services/api` (multi-stage, `USER node`) | `${API_PORT:-3000}` → 3000 | `GET /api/v1/health` |
+| `worker` | `services/worker` (multi-stage, `USER app`) | sin publicar | `GET /health` |
+| `web` | `services/web` (nginx-unprivileged, `USER nginx`) | `${WEB_PORT:-8080}` → 8080 | `GET /` |
+
+Los defaults `${VAR:-default}` permiten arrancar sin `.env`; `env.example` documenta cada
+variable. Los contenedores `api` y `worker` escuchan siempre en su puerto interno
+(3000/8000); `API_PORT` y `WEB_PORT` solo mueven el puerto publicado en el host. Si cambiás
+`POSTGRES_*`, Compose deriva `DATABASE_URL` automáticamente (salvo que la fijes a mano).
+
+**Nginx** (`services/web/nginx/default.conf`): SPA fallback (`try_files ... /index.html`),
+proxy `/api/` → `http://api:3000` con `resolver 127.0.0.11` + variable para re-resolver el
+nombre al recrearse el contenedor, gzip, y cabeceras de seguridad (CSP, `X-Frame-Options`,
+`X-Content-Type-Options`, `Referrer-Policy`). El host-level `nginx/taskflow.conf` es el
+proxy inverso de un VPS con TLS 1.2/1.3, HSTS, redirección 80→443 y rate limit en auth.
 
 **Linux** — [`docs/linux.md`](docs/linux.md) explica cada paso:
 
-- `setup.sh` (idempotente, con `--dry-run` y `--help`): crea grupo y usuario de sistema
-  `taskflow` (`nologin`, sin home), directorios `/opt/taskflow`, `/var/lib/taskflow`,
-  `/var/log/taskflow` con permisos mínimos (`install -d -o/-g/-m`), instala `.env` en
-  `640 root:taskflow` avisando si quedan secretos por defecto, renderiza
-  `nginx/taskflow.conf` con `envsubst` (`__DOMAIN__`, `__UPSTREAM__`), valida `nginx -t`,
-  instala `logrotate` (14 días, comprimido) y una unidad systemd endurecida
-  (`NoNewPrivileges`, `PrivateTmp`, `User=taskflow`).
-- `deploy.sh` (`--dry-run` seguro, `--help`): resuelve `IMAGE_TAG` del commit, verifica
-  prerrequisitos (`aws`, `docker`, `git`), hace login en ECR, publica las tres imágenes y
-  fuerza nuevo despliegue en ECS esperando `services-stable`, con pista de rollback.
-- `nginx/taskflow.conf`: redirección HTTP→HTTPS, TLS 1.2/1.3, HSTS, cabeceras de seguridad,
-  `proxy_pass` al upstream local, gzip, `client_max_body_size` y rate limiting
-  (`limit_req`) sobre `/api/v1/auth/`.
+- [`setup.sh`](setup.sh) (idempotente, `--dry-run`, `--help`): usuario/grupo de sistema
+  `taskflow` sin shell, directorios bajo `/opt/taskflow` con permisos mínimos, `.env` en
+  `0640 root:taskflow`, render de Nginx con `envsubst`, `nginx -t` + reload, `logrotate` y
+  unidad systemd endurecida (`NoNewPrivileges`, `PrivateTmp`, `User=taskflow`).
+- [`deploy.sh`](deploy.sh) (`--dry-run`, `--help`): resuelve `IMAGE_TAG` del commit,
+  valida prerrequisitos (`aws`, `docker`, `git`), login a ECR, buildx push de las 3
+  imágenes y `ecs update-service --wait services-stable` con pista de rollback.
 
 ---
 
-## 5. AWS (teórico) — Terraform y manejo de secretos
+## ☁️ AWS (teórico) — Terraform, secretos e IAM mínimo privilegio
 
 No se requiere (ni se gastó) cuenta de AWS. La infraestructura está como código en
-[`terraform/`](terraform/) y explicada con diagramas Mermaid, matriz IAM, flujo de secretos,
-estimación de costos y pasos de despliegue en [`docs/aws-architecture.md`](docs/aws-architecture.md).
+[`terraform/`](terraform/) y explicada con diagramas Mermaid, matriz IAM, flujo de
+secretos, estimación de costos y pasos de despliegue en
+[`docs/aws-architecture.md`](docs/aws-architecture.md).
 
 ```mermaid
 flowchart LR
-  dns["Route 53 (opcional)"] --> alb["ALB público (80/443)"]
-  subgraph vpc["VPC 10.20.0.0/16 — 2 AZ"]
-    alb --> api["ECS Fargate: api"]
-    alb --> web["ECS Fargate: web"]
+  dns["DNS / Route 53 + ACM<br/>(externo, opcional)"] -.->|"ARN del certificado"| alb["ALB público (80 redirige / 443)"]
+  subgraph vpc["VPC — subredes públicas / app / datos por AZ"]
+    alb -->|"default"| web["ECS Fargate: web"]
+    alb -->|"/api/*"| api["ECS Fargate: api"]
     api -->|"Cloud Map"| worker["ECS Fargate: worker"]
     api --> rds[("RDS PostgreSQL 16")]
-    api --> redis[("ElastiCache Redis 7")]
+    api -->|"rediss:// (TLS)"| redis[("ElastiCache Redis 7")]
     worker --> redis
-    worker -->|"HTTPS"| s3[("S3 reportes")]
-    ecs["Secrets Manager"] -.->|"valueFrom (IAM mínimo)"| api
-    ecs -.-> worker
+    worker --> s3[("S3 reportes")]
+    sm["Secrets Manager"] -.->|"valueFrom (execution role)"| api
+    sm -.-> worker
   end
-  api --> cw["CloudWatch Logs · Métricas · Alarmas"]
+  api --> cw["CloudWatch Logs · Métricas · Alarmas + SNS"]
   worker --> cw
   ecr["ECR"] --> api & worker & web
 ```
 
 - **Módulos**: `network`, `ecr`, `secret-management`, `rds`, `elasticache`, `s3`, `iam`,
-  `ecs`, `observability`; instanciados en `envs/dev` y `envs/prod`.
-- **Secretos**: `random_password` + AWS Secrets Manager (`db-credentials`, `jwt-secret`,
-  `internal-token`). Las task definitions usan `valueFrom` con claves JSON
-  (`arn:…:secret:…:database_url::`), nunca valores en `environment:` ni en el repo. El
-  estado remoto se cifra con KMS y se bloquea con DynamoDB (`backend.tf.example`); los
-  outputs de secretos solo exponen ARNs. `setup.sh` local hace lo análogo con `.env` `640`.
-- **IAM mínimo privilegio**: el rol de ejecución (ECS) lee los tres secretos solo para
-  inyectarlos; el rol de la API solo puede leer objetos S3 bajo `reports/*`; el rol del
-  worker lee/escribe solo bajo `reports/*`; el servicio web no tiene task role. Sin
-  wildcards de recursos.
-- **Observabilidad**: log groups con retención, dashboard de ALB/ECS/RDS/Redis y alarmas
-  (5XX en target groups, latencia p95, CPU de servicios ECS, CPU/almacenamiento de RDS,
-  CPU de Redis y errores `ERROR`/`Traceback` por log metric filter) con SNS opcional.
-- Verificación hecha: `terraform fmt -recursive`, `init -backend=false` y `validate` en
-  `envs/dev` y `envs/prod`. **No se ejecutó `apply`**.
+  `ecs`, `observability`; composición por entorno en `envs/dev` y `envs/prod`
+  (2 AZ + single-AZ en dev; 3 AZ, Multi-AZ, deletion protection, KMS y 2 tareas por
+  servicio en prod).
+- **Secretos**: `random_password` + Secrets Manager (`db-credentials`, `jwt-secret`,
+  `internal-token`). Las task definitions inyectan con `valueFrom` y claves JSON; no
+  aparecen en `environment`, imágenes, tfvars ni outputs. El estado remoto va a S3 con
+  KMS + lock DynamoDB (`backend.tf.example`). En local, `setup.sh` hace el equivalente con
+  `.env` `0640 root:taskflow`.
+- **IAM mínimo privilegio**: sin la política administrada amplia de ECS. El execution role
+  solo hace `ecr:GetAuthorizationToken` (único wildcard inevitable de AWS, aislado en su
+  policy), pull sobre los 3 repositorios exactos, logs sobre los 3 log groups y
+  `GetSecretValue` sobre los 3 secretos; los task roles quedan acotados a `reports/*` de S3
+  (worker escribe/borra, API lee); web sin task role.
+- **Resiliencia**: listener HTTP solo redirige cuando `enable_https=true` (no hay regla
+  `/api/*` en claro), `REDIS_URL` usa `rediss://` acorde al cifrado en tránsito, y no hay
+  `ignore_changes` en `task_definition`, por lo que `plan/apply` sí despliega y rollea.
+- **Observabilidad**: retención de logs, dashboard de ALB/ECS/RDS/Redis y alarmas
+  (5XX, latencia p95, CPU ECS, CPU/almacenamiento RDS, CPU Redis, errores
+  `ERROR`/`Traceback` por metric filter) con SNS opcional.
+- **Verificación hecha**: `terraform fmt -recursive -check`, `init -backend=false` y
+  `validate` en `terraform/`, `envs/dev` y `envs/prod`. **No se ejecutó `plan`/`apply`**.
 
 ---
 
-## 6. Testing
+## 🧪 Testing y verificación
 
-| Servicio | Comando | Qué cubre |
+| Servicio | Comando | Qué cubre | Resultado |
+| --- | --- | --- | --- |
+| **API** | `cd services/api && npm test` | **65 tests / 12 suites**: política de transiciones, invariantes de `Task`/`TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload JWT), factory de eventos (`task.completed`), `EventPublisherFactory`, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guards JWT e interno, filtro global de errores, validación de entorno, proxy de reportes (éxito, error worker→503, fallo de red), pool de Postgres (handler de error sin crash) | ✅ |
+| **Worker** | `cd services/worker && .venv/bin/pytest -q` | **44 tests**: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (archivo JSON/CSV, seed desde API mockeada), rutas FastAPI y configuración, logging a INFO | ✅ |
+| **Web** | `cd services/web && npm test` | **15 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query y helpers de CSV | ✅ |
+| **Compose** | `docker compose config -q` | Sintaxis y renderizado de la configuración completa | ✅ |
+| **Infra local** | `bash -n setup.sh deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
+| **Terraform** | `terraform fmt -check -recursive` + `validate` por env | Módulos, variables, referencias y tipos (sin credenciales AWS) | ✅ |
+
+**Verificación en vivo realizada** (Ubuntu, Docker 29.1.3, Compose v5.8.1):
+`docker compose up --build` levantó los 5 contenedores sanos; se ejecutó el flujo E2E
+completo por HTTP y por la UI real (registro, login, CRUD, transición inválida 409,
+transiciones válidas, reportes JSON/CSV, descarga CSV, seed del worker, notificación de
+`task.completed` en logs, persistencia tras reinicio de `db`/`redis`, cabeceras CSP y
+proxy Nginx tras recrear `api`). El detalle reproducible está en
+[`docs/verification.md`](docs/verification.md).
+
+> **Entorno de desarrollo:** en la máquina donde se escribió el reto no estaba instalado
+> el plugin `docker compose`; la verificación en vivo se hizo con el binario oficial de
+> Compose v5.8.1 descargado a `/tmp`. En tu Ubuntu podés instalarlo con
+> `sudo apt install docker-compose-v2` (versión 2.40.3 disponible en apt) o descargar el
+> plugin a `~/.docker/cli-plugins` (instrucciones en `docs/verification.md`).
+
+---
+
+## ✅ Verificación paso a paso
+
+Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Resumen:
+
+1. **Requisitos**: `docker version` y `docker compose version` (si falta el plugin:
+   `sudo apt install docker-compose-v2`). Puertos 8080 y 3000 libres.
+2. **Levantar**: `docker compose up --build -d` → `docker compose ps` debe mostrar los 5
+   servicios `healthy` (orden: `db`/`redis` → `api` → `worker`/`web`).
+3. **Salud**: `curl -s localhost:3000/api/v1/health` y
+   `curl -s localhost:8080/api/v1/health` → `{"status":"ok","db":"up","redis":"up"}`.
+4. **Smoke HTTP**: registro (201), login (200), email duplicado (409), crear tarea (201),
+   transición inválida (409 `INVALID_TRANSITION`), transiciones válidas (200), listado con
+   filtro, reporte JSON y CSV, snapshot interno (401 sin token / 200 con token). Comandos
+   exactos en [`docs/verification.md`](docs/verification.md#2-smoke-test-http-2-minutos).
+5. **Worker y eventos**: `docker compose exec redis redis-cli XLEN taskflow:events` crece
+   con cada operación; `HLEN taskflow:projection` refleja las tareas; en
+   `docker compose logs worker` aparece `task completed notification` con el `task_id`
+   cuando una tarea pasa a completada; los reportes quedan en
+   `docker compose exec worker ls -la /app/reports`.
+6. **Persistencia real**: reiniciá `docker compose restart db redis api worker`; la API
+   reconecta sin crashear (`Idle PostgreSQL client error (pool will reconnect)` en logs),
+   el worker reconecta al stream y los datos siguen ahí. Sólo `docker compose down -v`
+   borra los volúmenes.
+7. **UI** (<http://localhost:8080>): registrarse, crear/editar/eliminar tareas, verificar
+   que sólo se ofrecen transiciones válidas, filtrar, generar reporte JSON/CSV y descargar
+   el CSV; probar el estado de error deteniendo el worker (`docker compose stop worker` →
+   `WORKER_UNAVAILABLE` en pantalla → `docker compose start worker`).
+8. **Automatizado**: `npm test` + build (API y web), `pytest` (worker), `shellcheck` y
+   `terraform validate`.
+
+---
+
+## 🩺 Troubleshooting
+
+| Síntoma | Causa probable | Solución |
 | --- | --- | --- |
-| API | `cd services/api && npm test` | 63 tests / 11 suites: política de transiciones, invariantes de `Task` y `TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload del JWT), `TaskEventFactory` (incluye `task.completed`), `EventPublisherFactory` por env, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guard JWT (`@Public`, token ausente/inválido), guard de token interno, filtro global (validación, dominio, desconocido→500 sanitizado), validación de entorno, proxy de reportes (éxito, respuesta no-2xx del worker→503, fallo de red) |
-| Worker | `cd services/worker && .venv/bin/pytest -q` | 41 tests: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (arhivo JSON/CSV en tmp, seed desde API mockeada), rutas FastAPI (`/health`, `/reports/summary`, `POST /reports`, 422) y configuración |
-| Web | `cd services/web && npm test` | 15 tests: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), tabla de transiciones, filtros de query y helpers de CSV |
-
-Las pruebas son deterministas: no levantan contenedores ni dependen de red. La prueba de
-integración end-to-end con `docker compose up --build` se ejecuta en una máquina con
-plugin Compose (pendiente en el entorno de desarrollo, ver nota del inicio).
+| `docker: unknown command: docker compose` | Falta el plugin Compose v2 | `sudo apt install docker-compose-v2` o instalación manual del plugin en `~/.docker/cli-plugins` |
+| `port is already allocated` | 8080 o 3000 ocupados | Cambiá `WEB_PORT`/`API_PORT` en `.env` y levantá de nuevo |
+| La UI muestra “La respuesta del servidor no es JSON válido” | Nginx no pudo resolver `api` (502) | Con el `resolver 127.0.0.11` actual ya no ocurre; si pasa, `docker compose logs web` y `docker compose restart web` |
+| La API no conecta a Postgres | `POSTGRES_*` editado en `.env` con un `DATABASE_URL` viejo | Borrá `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o igualalo |
+| `/reports` responde 503 | Worker detenido/arrancando | `docker compose ps` y `docker compose logs worker` |
+| Querés empezar de cero | Datos en volúmenes | `docker compose down -v && docker compose up --build` |
 
 ---
 
-## 7. Qué mejoraría si tuviera una semana más
+## 💡 Decisiones, trade-offs y qué mejoraría con una semana más
 
-1. **Entrega exactly-once de eventos**: patrón *outbox* transaccional en PostgreSQL
-   (tabla `outbox`, publisher con reintentos y DLQ) en lugar de `XADD` best-effort; el
-   worker deduplica por `eventId` además de hacer upsert.
-2. **E2E automatizado en CI**: GitHub Actions con `docker compose up --build` y un smoke
-   test de API real (registro, login, CRUD, transición inválida, reporte JSON/CSV) más
-   `testcontainers` para Postgres/Redis en la suite de la API. Y un lint/format uniforme
-   (`eslint`/`prettier`, `ruff`/`black`).
+**Decisiones y límites admitidos** (para la entrevista técnica): entrega de eventos sin
+outbox transaccional (best-effort documentado en [ADR-0002](docs/adr/0002-eventos-redis-streams.md)),
+token JWT en `localStorage`, un solo worker sin particionado de consumer group, estado de
+Terraform con secretos generados (mitigado con backend cifrado + KMS + IAM restringido),
+y ausencia de WAF/blue-green en la propuesta AWS. Nada de esto es un bug: son decisiones
+de alcance documentadas.
+
+**Qué mejoraría con una semana más**
+
+1. **Entrega exactly-once**: patrón *outbox* transaccional en PostgreSQL + deduplicación
+   por `eventId` en el worker y DLQ para eventos fallidos.
+2. **CI/CD completo**: GitHub Actions con `docker compose up --build` + smoke test E2E,
+   `testcontainers` para Postgres/Redis en la suite de la API, lint/format uniforme
+   (`eslint`/`prettier`, `ruff`/`black`), y pipeline OIDC a AWS con `terraform plan` en PR
+   y `apply` aprobado.
 3. **Sesión más segura en el frontend**: refresh token en cookie `httpOnly` + `SameSite`,
-   rotación, y eliminar el token de `localStorage`; además un `AbortController` global y
-   estados optimistas en las mutaciones.
-4. **Escala del worker**: particionar el consumer group o pasar a un stream por tipo con
-   `XAUTOCLAIM` para mensajes pendientes huérfanos; exponer métricas Prometheus
-   (`/metrics`) y trazas OpenTelemetry en los tres servicios.
-5. **Contrato generado**: OpenAPI en la API (`@nestjs/swagger`) y cliente TypeScript
-   generado para el frontend, con Zod para validar respuestas en runtime; eliminar la
-   duplicación de la tabla de transiciones entre API y web exportándola desde un paquete
-   compartido.
-6. **Producción en AWS**: VPC endpoints para ECS→S3/Secrets Manager sin salir a Internet,
-   WAF, blue/green o canary con CodeDeploy, y un entorno `staging` con datos sintéticos.
-   `terraform/` hoy cumple el rol de propuesta arquitectónica validada, no de plataforma
-   operada.
-7. **Seguridad y resiliencia**: CORS explícito, *rate limiting* propio, headers CSP en
-   Nginx, rotación automática de secretos con Lambda/Secrets Manager, y políticas de
-   retención/backups probados con restore.
-
-**Deuda conocida y explícita**: el estado de Terraform contiene secretos (mitigado con
-backend cifrado + KMS + acceso restringido, no eliminado), la entrega de eventos es
-best-effort, el token vive en `localStorage`, y el frontend y la API duplican la política
-de transiciones. Nada de esto es un bug; son decisiones de alcance para el reto,
-documentadas en los ADR.
+   rotación, y sacar el token de `localStorage`; estados optimistas y `AbortController`
+   global.
+4. **Escala del worker y observabilidad**: particionado de consumer group o `XAUTOCLAIM`
+   para mensajes pendientes huérfanos, métricas Prometheus (`/metrics`) y trazas
+   OpenTelemetry en los tres servicios.
+5. **Contrato generado**: OpenAPI con `@nestjs/swagger`, cliente TypeScript generado y Zod
+   para validar respuestas en runtime; compartir la tabla de transiciones entre API y web.
+6. **AWS de verdad**: VPC endpoints para ECS→S3/Secrets sin salir a Internet, WAF,
+   blue/green o canary con CodeDeploy, autoescalado por CPU/requests y entorno `staging`.
+7. **Seguridad y resiliencia**: rotación automática de secretos (Lambda + `master_user_secret`
+   de RDS) con doble aceptación de JWT durante la ventana, y runbook de backups/restore
+   probado.
 
 ---
 
-## 8. Estructura del repositorio
+## 📁 Estructura del repositorio
 
 ```text
 .
-├── README.md                 ← este documento (carta de presentación)
+├── README.md                 ← carta de presentación (este documento)
 ├── env.example               ← variables de entorno (copiar a .env)
 ├── docker-compose.yml        ← 5 servicios, healthchecks, volúmenes, red
-├── setup.sh / deploy.sh      ← automatización Linux: aprovisionamiento y despliegue ECR/ECS
+├── setup.sh / deploy.sh      ← automatización Linux y despliegue ECR/ECS
 ├── nginx/taskflow.conf       ← proxy inverso de host (TLS, rate limit, headers)
 ├── docs/
 │   ├── contracts.md          ← fuente de verdad entre servicios
 │   ├── architecture.md       ← C4, secuencias, estados, ERD, patrones (Mermaid)
 │   ├── aws-architecture.md   ← arquitectura AWS, IAM, secretos, costos, despliegue
+│   ├── verification.md       ← runbook paso a paso + checklist de verificación
 │   ├── linux.md              ← decisión y uso de los scripts Linux/Nginx
+│   ├── screenshots/          ← captura real de la UI
 │   └── adr/0001…0006-*.md    ← decisiones con alternativas descartadas
 ├── services/
-│   ├── api/                  ← NestJS + TS (JWT, CRUD, SOLID)
-│   ├── worker/               ← Python + FastAPI (eventos, reportes, notificaciones)
-│   └── web/                  ← React + Vite + TanStack Query + Nginx
+│   ├── api/                  ← NestJS + TS (JWT, CRUD, SOLID) — puerto 3000
+│   ├── worker/               ← Python + FastAPI (eventos, reportes) — puerto 8000
+│   └── web/                  ← React 19 + Vite + TanStack Query + Nginx — puerto 8080
 └── terraform/
     ├── modules/              ← network, ecr, secret-management, rds, elasticache, s3, iam, ecs, observability
-    └── envs/{dev,prod}       ← composición por ambiente
+    └── envs/{dev,prod}       ← composiciones por ambiente
 ```
 
-### Convenciones de commit
-
-El repo usa Conventional Commits; cada commit es una unidad de trabajo revisable (servicio,
-infra o documentación) e incluye tests y docs junto al comportamiento:
+**Convenciones de commit:** Conventional Commits, una unidad de trabajo revisable por
+commit (servicio, infra o documentación) con tests y docs junto al comportamiento:
 
 ```text
 chore: scaffold taskflow-architect repo and shared contracts
 docs: add architecture diagrams and ADRs
-feat(api): ...
-feat(worker): ...
-feat(web): ...
-feat(infra): ...
-feat(terraform): ...
-docs: write README presentation
+feat(api): add NestJS JWT task API with layered SOLID design and unit tests
+feat(worker): add Python analytics worker with Redis Streams consumer and JSON/CSV reports
+feat(web): add React TanStack Query client for tasks and reports
+feat(infra): add Docker Compose stack, Linux setup/deploy scripts and Nginx proxy
+feat(terraform): add AWS Terraform stack with ECS, IAM, S3 and observability
+fix(api): track reports proxy module and its unit tests
+fix(api): keep the pool alive when PostgreSQL drops idle connections
+fix(worker): expose application INFO logs and honor WORKER_PORT
+fix(web): re-resolve the api upstream through Docker DNS
+fix(compose): keep container ports fixed and derive DATABASE_URL from POSTGRES_*
+docs: write Spanish README as the challenge presentation and verification runbook
 ```
+
+---
+
+<div align="center">
+
+Hecho con foco en **arquitectura limpia, buenas prácticas y comunicación clara**.
+¿Preguntas sobre cualquier decisión? Los ADR y `docs/contracts.md` tienen la respuesta,
+y `docs/verification.md` te permite comprobar cada afirmación en tu máquina.
+
+</div>
