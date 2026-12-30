@@ -58,6 +58,21 @@ export interface ReportEnvelope {
   content?: string;
 }
 
+export interface ActivityEvent {
+  eventId: string;
+  type: string;
+  occurredAt: string;
+  taskId: string;
+  title: string;
+  status: string;
+  priority: string;
+}
+
+export interface ActivitySnapshot {
+  projection: { tasks: number };
+  events: ActivityEvent[];
+}
+
 export interface AuthResponse {
   accessToken: string;
   tokenType: 'Bearer';

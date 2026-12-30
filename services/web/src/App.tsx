@@ -1,4 +1,5 @@
 import { useAuth } from './state/auth-context';
+import { ActivityPanel } from './views/ActivityPanel';
 import { AuthView } from './views/AuthView';
 import { ReportPanel } from './views/ReportPanel';
 import { TasksView } from './views/TasksView';
@@ -23,6 +24,7 @@ export default function App() {
       <main className="app-content">
         <TasksView />
         <ReportPanel />
+        <ActivityPanel />
       </main>
     </>
   );

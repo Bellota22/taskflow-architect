@@ -83,6 +83,19 @@ input:focus, textarea:focus, select:focus, button:focus-visible {
 .report-controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
 .report-controls .field { min-width: 150px; margin-bottom: 0; }
 .report-result { margin-top: 1rem; overflow-x: auto; }
+.activity-count { background: #e8ecf3; border-radius: 999px; padding: 0.25rem 0.65rem; font-size: 0.85rem; white-space: nowrap; }
+.activity-list { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; gap: 0.5rem; }
+.activity-item { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 0.65rem; border: 1px solid #dde2eb; border-radius: 8px; padding: 0.55rem 0.75rem; }
+.activity-badge { border-radius: 999px; padding: 0.2rem 0.55rem; font-size: 0.78rem; background: #e8ecf3; white-space: nowrap; }
+.activity-created { background: #e1ebff; }
+.activity-completed { background: #dff3e5; }
+.activity-deleted { background: #f5e2e2; }
+.activity-title { font-weight: 600; overflow-wrap: anywhere; }
+.activity-status { color: #596579; font-size: 0.85rem; }
+.activity-time { color: #596579; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+@media (max-width: 640px) {
+  .activity-item { grid-template-columns: 1fr; }
+}
 table { border-collapse: collapse; width: 100%; margin: 0.75rem 0; }
 th, td { text-align: left; border-bottom: 1px solid #e0e5ed; padding: 0.55rem; }
 caption { text-align: left; font-weight: 700; padding-bottom: 0.5rem; }
