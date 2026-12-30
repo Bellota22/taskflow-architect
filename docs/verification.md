@@ -11,9 +11,9 @@ no requiere instalar Node/Python localmente: todo corre en contenedores. Solo el
 | --- | --- | --- |
 | Docker Engine 24+ | `docker version` | Ubuntu: `sudo apt install docker.io` |
 | Plugin Compose v2 (`docker compose`) | `docker compose version` | Ubuntu: `sudo apt install docker-compose-v2` |
-| Puerto 8080 y 3000 libres | `ss -ltn \| grep -E ':(8080\|3000)'` | Cambiá `WEB_PORT` / `API_PORT` en `.env` |
+| Puerto 8080 y 3000 libres | `ss -ltn \| grep -E ':(8080\|3000)'` | Cambia `WEB_PORT` / `API_PORT` en `.env` |
 
-> Alternativa sin `sudo`: bajá el binario oficial como plugin de usuario.
+> Alternativa sin `sudo`: descarga el binario oficial como plugin de usuario.
 > ```bash
 > mkdir -p ~/.docker/cli-plugins
 > curl -fsSL -o ~/.docker/cli-plugins/docker-compose \
@@ -23,7 +23,7 @@ no requiere instalar Node/Python localmente: todo corre en contenedores. Solo el
 > ```
 
 El repo **no necesita `.env`** para arrancar: `docker-compose.yml` trae defaults
-seguros para desarrollo. Si querés personalizar algo:
+seguros para desarrollo. Si quieres personalizar algo:
 
 ```bash
 cp env.example .env
@@ -37,7 +37,7 @@ docker compose up --build -d        # sin -d para ver los logs en primer plano
 docker compose ps
 ```
 
-**Qué tenés que ver** (columna `STATUS`):
+**Qué debes ver** (columna `STATUS`):
 
 ```
 api     Up ... (healthy)
@@ -52,7 +52,7 @@ SQL y queda lista) → `worker` y `web` sanas. Los healthchecks reales son
 `pg_isready`, `redis-cli ping`, `GET /api/v1/health`, `GET /health` en el worker
 y `GET /` en Nginx.
 
-Esperá los logs de arranque de la API:
+Espera los logs de arranque de la API:
 
 ```bash
 docker compose logs api | grep -E "Applied migration|successfully started"
@@ -180,8 +180,8 @@ docker compose --profile webhook logs -f webhook-sink
   }
 }
 ```
-y una línea `POST /hook` por cada tarea completada. Para volver al canal `log`, levantá
-el worker sin esas variables (`docker compose up -d worker`). Podés variar el puerto del
+y una línea `POST /hook` por cada tarea completada. Para volver al canal `log`, levanta
+el worker sin esas variables (`docker compose up -d worker`). Puedes variar el puerto del
 receptor con `WEBHOOK_PORT` (por defecto 5678).
 
 Probar el seed automático de la proyección (worker vacío → pide snapshot a la API):
@@ -219,7 +219,7 @@ docker compose exec db psql -U taskflow -d taskflow -c 'select count(*) from tas
 docker compose exec db psql -U taskflow -d taskflow -c 'select * from schema_migrations;'
 ```
 
-### Probarlo vos mismo (persistencia real y resiliencia)
+### Pruébalo tú mismo (persistencia real y resiliencia)
 
 ```bash
 # Crear una tarea por API (ver paso 2). Contar arranques de la API ANTES:
@@ -249,7 +249,7 @@ al stream en lugar de morir.
 
 ## 5. Verificar el frontend a mano (checklist)
 
-Abrí <http://localhost:8080> y recorré:
+Abre <http://localhost:8080> y recorre:
 
 - [ ] **Auth**: registrarse y entrar; recargar la página mantiene la sesión
       (token en `localStorage`). Credenciales inválidas muestran error inline.
@@ -311,7 +311,7 @@ docker compose config -q && echo "compose válido"
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | `docker: unknown command: docker compose` | Falta el plugin Compose | `sudo apt install docker-compose-v2` o instalación manual del paso 0 |
-| `port is already allocated` | 8080/3000 ocupados | Cambiá `WEB_PORT`/`API_PORT` en `.env` y levantá de nuevo |
-| API no conecta a la base | Editaste `POSTGRES_*` y quedó un `DATABASE_URL` viejo en `.env` | Borrá `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o igualalo |
+| `port is already allocated` | 8080/3000 ocupados | Cambia `WEB_PORT`/`API_PORT` en `.env` y levanta de nuevo |
+| API no conecta a la base | Editaste `POSTGRES_*` y quedó un `DATABASE_URL` viejo en `.env` | Borra `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o ajústalo para que coincida |
 | `/reports` devuelve 503 | Worker detenido o arrancando | `docker compose ps` / `docker compose logs worker` |
-| Querés empezar de cero | Datos viejos en volúmenes | `docker compose down -v && docker compose up --build` |
+| Quieres empezar de cero | Datos viejos en volúmenes | `docker compose down -v && docker compose up --build` |

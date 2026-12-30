@@ -74,8 +74,8 @@ Al levantar, la API aplica la migración SQL automáticamente y los 5 contenedor
 quedan `healthy` en ~20 s (`db`, `redis`, `api`, `worker`, `web`). No hay que instalar
 Node ni Python en la máquina: todo corre en contenedores.
 
-**Flujo de prueba en 30 segundos** (sin `curl`): abrí <http://localhost:8080>,
-creá una cuenta, agregá una tarea, cambiala a *En curso → Completada* y pulsá
+**Flujo de prueba en 30 segundos** (sin `curl`): abre <http://localhost:8080>,
+crea una cuenta, agrega una tarea, cámbiala a *En curso → Completada* y pulsa
 **Generar reporte**. Abajo vas a ver el panel **Actividad del worker** actualizándose
 solo con los eventos que consume de Redis (sin comandos). El detalle con `curl` y qué
 mirar está en [`docs/verification.md`](docs/verification.md).
@@ -432,11 +432,11 @@ Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Res
 | Síntoma | Causa probable | Solución |
 | --- | --- | --- |
 | `docker: unknown command: docker compose` | Falta el plugin Compose v2 | `sudo apt install docker-compose-v2` o instalación manual del plugin en `~/.docker/cli-plugins` |
-| `port is already allocated` | 8080 o 3000 ocupados | Cambiá `WEB_PORT`/`API_PORT` en `.env` y levantá de nuevo |
+| `port is already allocated` | 8080 o 3000 ocupados | Cambia `WEB_PORT`/`API_PORT` en `.env` y vuelve a levantarlo |
 | La UI muestra “La respuesta del servidor no es JSON válido” | Nginx no pudo resolver `api` (502) | Con el `resolver 127.0.0.11` actual ya no ocurre; si pasa, `docker compose logs web` y `docker compose restart web` |
-| La API no conecta a Postgres | `POSTGRES_*` editado en `.env` con un `DATABASE_URL` viejo | Borrá `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o igualalo |
+| La API no conecta a Postgres | `POSTGRES_*` editado en `.env` con un `DATABASE_URL` viejo | Borra `DATABASE_URL` de `.env` (Compose lo deriva de `POSTGRES_*`) o ajústalo para que coincida |
 | `/reports` responde 503 | Worker detenido/arrancando | `docker compose ps` y `docker compose logs worker` |
-| Querés empezar de cero | Datos en volúmenes | `docker compose down -v && docker compose up --build` |
+| Quieres empezar de cero | Datos en volúmenes | `docker compose down -v && docker compose up --build` |
 
 ---
 
