@@ -241,6 +241,6 @@ descartó) está en el README y en los ADR `0001` a `0006`.
 | Worker arranca después de que existen tareas | `REPORT_SOURCE=auto` siembra la proyección desde el snapshot interno de la API |
 | Dependencia caída al bootear | Healthchecks de Compose y `depends_on: service_healthy` ordenan el arranque |
 
-**Límites admitidos** (para la entrevista técnica): entrega de eventos sin outbox
+**Límites admitidos**: entrega de eventos sin outbox
 transaccional, token en `localStorage`, un solo worker sin particionado de consumer
 group, y ausencia de WAF/blue-green en la propuesta AWS. Las mejoras están en el README.

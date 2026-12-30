@@ -15,7 +15,7 @@ Manager + CloudWatch + ECR + Cloud Map**, con **IAM de mínimo privilegio** y
 
 ```mermaid
 flowchart TB
-    user["Usuario / Evaluador<br/>(navegador)"]
+    user["Persona usuaria<br/>(navegador)"]
 
     subgraph aws["Cuenta AWS — VPC 10.20.0.0/16 (dev) / 10.30.0.0/16 (prod)"]
         route53["DNS / Route 53 + ACM<br/>(externo, opcional)"]

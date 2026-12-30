@@ -10,10 +10,10 @@
 [![React](https://img.shields.io/badge/Web-React%2019%20·%20TanStack%20Query-61DAFB?logo=react&logoColor=black)](services/web)
 [![Docker](https://img.shields.io/badge/Docker%20Compose-1%20comando-2496ED?logo=docker&logoColor=white)](docker-compose.yml)
 [![Terraform](https://img.shields.io/badge/AWS-Terraform%20%2B%20secretos-7B42BC?logo=terraform&logoColor=white)](terraform)
-[![Tests](https://img.shields.io/badge/tests-129%20unitarios%20(API%2067%20·%20worker%2044%20·%20web%2018)-2ea44f)](#-testing-y-verificación)
+[![Tests](https://img.shields.io/badge/tests-130%20unitarios%20(API%2067%20·%20worker%2044%20·%20web%2019)-2ea44f)](#-testing-y-verificación)
 [![Estado](https://img.shields.io/badge/verificado-docker%20compose%20up%20--build%20%E2%9C%93-2ea44f)](#-verificación-paso-a-paso)
 
-**Reto técnico — Desarrollador/a Full Stack · LimaSoft**
+**Proyecto full stack — API NestJS · Worker Python · Frontend React · Docker · AWS**
 
 </div>
 
@@ -33,7 +33,7 @@
 ## 📑 Tabla de contenidos
 
 - [🚀 Quick start (60 segundos)](#-quick-start-60-segundos)
-- [🎯 Qué evalúa este repo y cómo lo resuelve](#-qué-evalúa-este-repo-y-cómo-lo-resuelve)
+- [🎯 Qué resuelve este repo](#-qué-resuelve-este-repo)
 - [🏗️ Arquitectura](#️-arquitectura)
 - [🧩 Patrones de diseño y SOLID](#-patrones-de-diseño-y-solid)
 - [🔌 Contrato de API y eventos](#-contrato-de-api-y-eventos)
@@ -54,7 +54,7 @@
 En Ubuntu: `sudo apt install docker.io docker-compose-v2`.
 
 ```bash
-git clone <url-del-repo> taskflow-architect
+git clone https://github.com/Bellota22/taskflow-architect.git
 cd taskflow-architect
 
 # Opcional: personalizar variables (sin .env usa defaults seguros de desarrollo)
@@ -80,35 +80,16 @@ creá una cuenta, agregá una tarea, cambiala a *En curso → Completada* y puls
 solo con los eventos que consume de Redis (sin comandos). El detalle con `curl` y qué
 mirar está en [`docs/verification.md`](docs/verification.md).
 
-### 🧱 ¿Por qué 5 contenedores si el reto pide 3 servicios?
-
-El reto pide **3 servicios de aplicación**; los otros 2 son **dependencias de
-infraestructura** que ellos mismos necesitan (y que el propio enunciado sugiere: cola
-de mensajes tipo Redis y base de datos):
-
-| Contenedor | Tipo | Rol |
-| --- | --- | --- |
-| **`api`** | Servicio de aplicación A (NestJS) | Backend: JWT, CRUD de tareas, eventos, proxy de reportes |
-| **`worker`** | Servicio de aplicación B (Python) | Consume eventos de Redis y genera reportes JSON/CSV + notificación simulada |
-| **`web`** | Servicio de aplicación C (React + Nginx) | Frontend minimalista con TanStack Query |
-| **`db`** | Infraestructura (PostgreSQL 16) | Persistencia real de usuarios/tareas (volumen `pg_data`) |
-| **`redis`** | Infraestructura (Redis 7) | Cola de eventos (Streams) + proyección del worker (volumen `redis_data`) |
-
-Son 5 procesos porque cada uno tiene una responsabilidad y ciclo de vida propio; los
-tres servicios de aplicación **se comunican entre sí** por HTTP (API → worker, worker →
-snapshot interno) y por Redis Streams (API publica → worker consume). En AWS, `db` y
-`redis` se reemplazan por RDS y ElastiCache gestionados (`docs/aws-architecture.md`).
-
 ---
 
-## 🎯 Qué evalúa este repo y cómo lo resuelve
+## 🎯 Qué resuelve este repo
 
-| Criterio del reto | Dónde y cómo se resuelve |
+| Criterio | Dónde y cómo se resuelve |
 | --- | --- |
 | **3 servicios que se comunican** | API NestJS ↔ PostgreSQL y Redis Streams; worker Python consume eventos y proyecta métricas; frontend React consume solo la API. Dos canales a propósito: **eventos asíncronos** (Redis Streams) y **HTTP sincrónico** (reportes). |
 | **CRUD + JWT (Servicio A)** | `POST /auth/register`, `POST /auth/login` con bcrypt + JWT; CRUD de tareas con ownership, filtros, paginación y transiciones de estado validadas por una política de dominio (transición inválida → `409 INVALID_TRANSITION`). |
 | **SOLID + ≥2 patrones con propósito** | Repository, Dependency Injection, Strategy (event publisher y notificación), Factory (entidades/eventos), Policy de dominio y Consumer group con proyección (CQRS ligero). Justificación y alternativas descartadas en los [ADR](docs/adr/). |
-| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 129 tests unitarios, commits atómicos por unidad de trabajo. |
+| **Buenas prácticas** | Errores con envelope estable, DTOs con `class-validator`, cero credenciales hardcodeadas (todo por entorno), healthchecks reales, usuario no-root en las imágenes, 130 tests unitarios, commits atómicos por unidad de trabajo. |
 | **Worker Python (Servicio B)** | Consume `taskflow:events` con consumer group + `XACK`, mantiene la proyección `taskflow:projection`, genera reportes JSON/CSV con métricas (pendientes vs. completadas, tasa de finalización, tiempo promedio de resolución) y simula notificación (`log` o `webhook`). |
 | **Frontend minimalista (Servicio C)** | React 19 + TanStack Query: login/registro, lista con filtro y paginación, crear/editar/eliminar, solo transiciones válidas, panel de reporte con descarga CSV, estados de carga/error/vacío y manejo de 401. |
 | **Un solo comando** | `docker compose up --build` con healthchecks y `depends_on: service_healthy`; nada de dependencias locales. |
@@ -396,24 +377,18 @@ flowchart LR
 | --- | --- | --- | --- |
 | **API** | `cd services/api && npm test` | **67 tests / 13 suites**: política de transiciones, invariantes de `Task`/`TaskFactory`, cada caso de uso con repositorio en memoria y ownership, `AuthService` (email duplicado, password incorrecta, payload JWT), factory de eventos (`task.completed`), `EventPublisherFactory`, publicación Redis (`XADD MAXLEN`), best-effort ante fallo, guards JWT e interno, filtro global de errores, validación de entorno, proxy de reportes (éxito, error worker→503, fallo de red), pool de Postgres (handler de error sin crash), actividad del worker (`GET /activity`, eventos malformados ignorados) | ✅ |
 | **Worker** | `cd services/worker && .venv/bin/pytest -q` | **44 tests**: métricas (vacío, mixto, sólo completadas, redondeo, CSV), proyección idempotente, consumer (creados/completados/actualizados/eliminados, evento malformado, ACK sólo tras procesar, notificación sólo en `completed`), factory de notificaciones y webhook mockeado, builder de reportes (archivo JSON/CSV, seed desde API mockeada), rutas FastAPI y configuración, logging a INFO | ✅ |
-| **Web** | `cd services/web && npm test` | **18 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query, helpers de CSV y de actividad (`eventLabel`/`formatActivityTime`) | ✅ |
+| **Web** | `cd services/web && npm test` | **19 tests**: `api-client` (éxito, envelope de error→`ApiError`, 401→`auth-expired`, red, 204), transiciones, filtros de query, helpers de CSV y de actividad (`eventLabel`, `statusLabel`, `formatActivityTime`) | ✅ |
 | **Compose** | `docker compose config -q` | Sintaxis y renderizado de la configuración completa | ✅ |
 | **Infra local** | `bash -n setup.sh && bash -n deploy.sh && shellcheck setup.sh deploy.sh` | Sintaxis y buenas prácticas de shell | ✅ |
 | **Terraform** | `terraform fmt -check -recursive` + `validate` por env | Módulos, variables, referencias y tipos (sin credenciales AWS) | ✅ |
 
-**Verificación en vivo realizada** (Ubuntu, Docker 29.1.3, Compose v5.8.1):
+**Verificación en vivo realizada** (Ubuntu, Docker 29.1.3, Docker Compose v2):
 `docker compose up --build` levantó los 5 contenedores sanos; se ejecutó el flujo E2E
 completo por HTTP y por la UI real (registro, login, CRUD, transición inválida 409,
 transiciones válidas, reportes JSON/CSV, descarga CSV, seed del worker, notificación de
 `task.completed` en logs, persistencia tras reinicio de `db`/`redis`, cabeceras CSP y
 proxy Nginx tras recrear `api`). El detalle reproducible está en
 [`docs/verification.md`](docs/verification.md).
-
-> **Entorno de desarrollo:** en la máquina donde se escribió el reto no estaba instalado
-> el plugin `docker compose`; la verificación en vivo se hizo con el binario oficial de
-> Compose v5.8.1 descargado a `/tmp`. En tu Ubuntu podés instalarlo con
-> `sudo apt install docker-compose-v2` (versión 2.40.3 disponible en apt) o descargar el
-> plugin a `~/.docker/cli-plugins` (instrucciones en `docs/verification.md`).
 
 ---
 
@@ -436,10 +411,10 @@ Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Res
    `docker compose logs worker` aparece `task completed notification` con el `task_id`
    cuando una tarea pasa a completada; los reportes quedan en
    `docker compose exec worker ls -la /app/reports`.
-6. **Persistencia real**: reiniciá `docker compose restart db redis api worker`; la API
-   reconecta sin crashear (`Idle PostgreSQL client error (pool will reconnect)` en logs),
-   el worker reconecta al stream y los datos siguen ahí. Sólo `docker compose down -v`
-   borra los volúmenes.
+6. **Persistencia real**: `docker compose restart db`; la API reconecta sin crashear
+   (`Idle PostgreSQL client error (pool will reconnect)` en logs) y los datos siguen ahí;
+   `docker compose restart redis` reconecta al worker al stream. Sólo
+   `docker compose down -v` borra los volúmenes.
 7. **UI** (<http://localhost:8080>): registrarse, crear/editar/eliminar tareas, verificar
    que sólo se ofrecen transiciones válidas, filtrar, generar reporte JSON/CSV y descargar
    el CSV; probar el estado de error deteniendo el worker (`docker compose stop worker` →
@@ -464,7 +439,7 @@ Guía completa y copiable en [`docs/verification.md`](docs/verification.md). Res
 
 ## 💡 Decisiones, trade-offs y qué mejoraría con una semana más
 
-**Decisiones y límites admitidos** (para la entrevista técnica): entrega de eventos sin
+**Decisiones y límites admitidos**: entrega de eventos sin
 outbox transaccional (best-effort documentado en [ADR-0002](docs/adr/0002-eventos-redis-streams.md)),
 token JWT en `localStorage`, un solo worker sin particionado de consumer group, estado de
 Terraform con secretos generados (mitigado con backend cifrado + KMS + IAM restringido),

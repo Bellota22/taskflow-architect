@@ -239,7 +239,7 @@ Abrí <http://localhost:8080> y recorré:
   && uv pip install --python .venv/bin/python -r requirements-dev.txt \
   && .venv/bin/pytest -q)
 
-# Web: 18 tests (vitest) + typecheck + build de producción
+# Web: 19 tests (vitest) + typecheck + build de producción
 (cd services/web && npm ci && npm test && npm run typecheck && npm run build)
 
 # Infra local
